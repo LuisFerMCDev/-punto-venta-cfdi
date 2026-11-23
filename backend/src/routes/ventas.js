@@ -28,10 +28,10 @@ router.post('/', authenticateToken, async (req, res) => {
   try {
     const { cliente_id, items, formas_pago } = req.body;
     if (!cliente_id || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Cliente y al menos un producto son requeridos.' });
+      return res.status(400).json({ error: 'Se requiere cliente_id y al menos un producto en items.' });
     }
     if (!Array.isArray(formas_pago) || formas_pago.length === 0) {
-      return res.status(400).json({ error: 'Debe especificar al menos una forma de pago.' });
+      return res.status(400).json({ error: 'Se requiere al menos una forma de pago con su monto.' });
     }
 
     await conn.beginTransaction();
@@ -45,13 +45,13 @@ router.post('/', authenticateToken, async (req, res) => {
         [item.producto_id]
       );
       if (prodRows.length === 0) {
-        throw new Error(`Producto #${item.producto_id} no encontrado.`);
+        throw new Error(`Producto con ID ${item.producto_id} no existe.`);
       }
       const prod = prodRows[0];
       const cantidad = Number(item.cantidad);
-      if (cantidad <= 0) throw new Error('Cantidad inválida.');
+      if (cantidad <= 0) throw new Error(`Cantidad inválida para producto "${prod.nombre}".`);
       if (Number(prod.stock) < cantidad) {
-        throw new Error(`Stock insuficiente para "${prod.nombre}". Disponible: ${prod.stock}`);
+        throw new Error(`Stock insuficiente para "${prod.nombre}". Disponible: ${prod.stock}, Solicitado: ${cantidad}`);
       }
 
       const precioUnitario = Number(prod.precio_venta);

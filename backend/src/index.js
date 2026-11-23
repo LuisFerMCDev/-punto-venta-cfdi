@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const { pool, waitForDatabase } = require('./config/db');
 
 const authRoutes = require('./routes/auth');
+const datosRoutes = require('./routes/datos');
 const catalogosRoutes = require('./routes/catalogos');
 const productosRoutes = require('./routes/productos');
 const clientesRoutes = require('./routes/clientes');
@@ -23,6 +24,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/datos', datosRoutes);
 app.use('/api/catalogos', catalogosRoutes);
 app.use('/api/productos', productosRoutes);
 app.use('/api/clientes', clientesRoutes);

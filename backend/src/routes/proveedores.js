@@ -5,11 +5,12 @@ const { validarRFC } = require('../utils/validators');
 
 const router = express.Router();
 
+// GET /api/proveedores - Lista proveedores y sus productos con precio de compra
 router.get('/', authenticateToken, async (_req, res) => {
   try {
     const [proveedores] = await pool.query('SELECT * FROM Proveedores ORDER BY id_proveedor DESC');
     const [productos] = await pool.query(`
-      SELECT pp.*, pr.nombre AS producto_nombre
+      SELECT pp.*, pr.nombre AS producto_nombre, pr.precio_venta
       FROM Proveedor_Productos pp
       JOIN Productos pr ON pp.producto_id = pr.id_producto
     `);
@@ -25,6 +26,7 @@ router.get('/', authenticateToken, async (_req, res) => {
   }
 });
 
+// POST /api/proveedores - Registrar proveedor
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { razon_social, rfc, telefono, estatus } = req.body;
@@ -40,30 +42,42 @@ router.post('/', authenticateToken, async (req, res) => {
     );
 
     await registrarBitacora(req.user.id_empleado, `Registró proveedor ${cleanRfc}`, 'PROVEEDORES');
-    res.status(201).json({ id_proveedor: result.insertId });
+    res.status(201).json({ id_proveedor: result.insertId, razon_social, rfc: cleanRfc });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'El RFC del proveedor ya existe.' });
+      return res.status(409).json({ error: 'Ya existe un proveedor con este RFC.' });
     }
     res.status(500).json({ error: err.message });
   }
 });
 
+// POST /api/proveedores/:id/productos - Asignar precio de compra de un producto
 router.post('/:id/productos', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { producto_id, precio_compra, codigo_proveedor } = req.body;
-    if (!producto_id || precio_compra === undefined) {
-      return res.status(400).json({ error: 'producto_id y precio_compra son requeridos.' });
+
+    if (!producto_id || precio_compra === undefined || Number(precio_compra) <= 0) {
+      return res.status(400).json({ error: 'producto_id y precio_compra válido (> 0) son obligatorios.' });
     }
 
     const [result] = await pool.query(
       'INSERT INTO Proveedor_Productos (proveedor_id, producto_id, precio_compra, codigo_proveedor) VALUES (?, ?, ?, ?)',
-      [id, producto_id, Number(precio_compra), codigo_proveedor || null]
+      [Number(id), Number(producto_id), Number(precio_compra), codigo_proveedor || null]
     );
 
-    await registrarBitacora(req.user.id_empleado, `Asignó precio compra a proveedor #${id}`, 'PROVEEDORES');
-    res.status(201).json({ id_prov_prod: result.insertId });
+    await registrarBitacora(
+      req.user.id_empleado,
+      `Asignó precio de compra $${precio_compra} a producto #${producto_id} con proveedor #${id}`,
+      'PROVEEDORES'
+    );
+
+    res.status(201).json({
+      id_prov_prod: result.insertId,
+      proveedor_id: Number(id),
+      producto_id: Number(producto_id),
+      precio_compra: Number(precio_compra)
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

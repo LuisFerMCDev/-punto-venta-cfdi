@@ -5,6 +5,7 @@ const { validarRFC } = require('../utils/validators');
 
 const router = express.Router();
 
+// GET /api/clientes - Listar clientes con régimen fiscal
 router.get('/', authenticateToken, async (_req, res) => {
   try {
     const [rows] = await pool.query(`
@@ -19,39 +20,50 @@ router.get('/', authenticateToken, async (_req, res) => {
   }
 });
 
+// POST /api/clientes - Registrar cliente con validación estricta de RFC del SAT
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { nombre_razon_social, rfc, regimen_fiscal_id, email, estatus } = req.body;
     const cleanRfc = (rfc || '').trim().toUpperCase();
 
     if (!validarRFC(cleanRfc)) {
-      return res.status(400).json({ error: 'RFC inválido. Debe cumplir con el formato SAT (12 o 13 caracteres).' });
+      return res.status(400).json({
+        error: `El RFC "${cleanRfc}" no cumple con el formato oficial del SAT (12 caracteres para personas morales o 13 para personas físicas).`
+      });
     }
-    if (!nombre_razon_social || !regimen_fiscal_id) {
-      return res.status(400).json({ error: 'Razón social y régimen fiscal son obligatorios.' });
+
+    if (!nombre_razon_social || !nombre_razon_social.trim()) {
+      return res.status(400).json({ error: 'La razón social o nombre completo es obligatorio.' });
     }
 
     const [reg] = await pool.query('SELECT id_regimen FROM Regimenes_Fiscales WHERE id_regimen = ?', [regimen_fiscal_id]);
     if (reg.length === 0) {
-      return res.status(400).json({ error: 'Régimen fiscal SAT inválido.' });
+      return res.status(400).json({ error: 'El régimen fiscal seleccionado no existe en el catálogo SAT.' });
     }
 
     const [result] = await pool.query(
       `INSERT INTO Clientes (nombre_razon_social, rfc, regimen_fiscal_id, email, estatus)
        VALUES (?, ?, ?, ?, ?)`,
-      [nombre_razon_social.trim().toUpperCase(), cleanRfc, regimen_fiscal_id, email || null, estatus || 'ACTIVO']
+      [nombre_razon_social.trim().toUpperCase(), cleanRfc, Number(regimen_fiscal_id), email || null, estatus || 'ACTIVO']
     );
 
-    await registrarBitacora(req.user.id_empleado, `Registró cliente ${cleanRfc}`, 'CLIENTES');
-    res.status(201).json({ id_cliente: result.insertId });
+    await registrarBitacora(req.user.id_empleado, `Registró cliente ${cleanRfc} - ${nombre_razon_social}`, 'CLIENTES');
+
+    res.status(201).json({
+      mensaje: 'Cliente validado y registrado exitosamente.',
+      id_cliente: result.insertId,
+      rfc: cleanRfc,
+      nombre_razon_social: nombre_razon_social.trim().toUpperCase()
+    });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'Ya existe un cliente registrado con ese RFC.' });
+      return res.status(409).json({ error: 'Ya existe un cliente con ese mismo RFC registrado.' });
     }
     res.status(500).json({ error: err.message });
   }
 });
 
+// PUT /api/clientes/:id - Actualizar cliente
 router.put('/:id', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;

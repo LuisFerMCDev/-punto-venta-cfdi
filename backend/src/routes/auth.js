@@ -36,9 +36,9 @@ router.post('/login', async (req, res) => {
     };
 
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '12h' });
-    await registrarBitacora(empleado.id_empleado, 'Inicio de sesión', 'AUTH');
+    await registrarBitacora(empleado.id_empleado, 'Inicio de sesión exitoso', 'AUTH');
 
-    res.json({ token, empleado: payload });
+    res.json({ mensaje: 'Autenticación exitosa', token, empleado: payload });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
