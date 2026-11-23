@@ -28,7 +28,14 @@ services:
       DB_USER: pos_user
       DB_PASSWORD: pos_pass123
       DB_NAME: punto_venta_cfdi
-      JWT_SECRET: pos_cfdi_super_secret_key_2026
+      # Valores por defecto solo para desarrollo: define los tuyos en .env (ver .env.example)
+      JWT_SECRET: ${JWT_SECRET:-pos_cfdi_dev_secret_cambiar_en_produccion}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      EMISOR_NOMBRE: ${EMISOR_NOMBRE:-EMPRESA DEMO POS SA DE CV}
+      EMISOR_REGIMEN: ${EMISOR_REGIMEN:-601}
+      EMISOR_CP: ${EMISOR_CP:-64000}
+      TZ_SUCURSAL: ${TZ_SUCURSAL:-America/Mexico_City}
+      UTC_OFFSET_SUCURSAL: ${UTC_OFFSET_SUCURSAL:--06:00}
     ports:
       - "4000:4000"
 

@@ -1,87 +1,109 @@
 const express = require('express');
 const { pool } = require('../config/db');
-const { authenticateToken, registrarBitacora } = require('../middleware/auth');
+const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
 const { analizarRFC, mensajeErrorRFC } = require('../utils/validators');
+const { asyncHandler, badRequest, notFound, conflict } = require('../utils/http');
+const v = require('../utils/validate');
 
 const router = express.Router();
+// Proveedores y precios de compra: información sensible, solo administradores
+router.use(authenticateToken, soloAdmin);
 
-// GET /api/proveedores - Lista proveedores y sus productos con precio de compra
-router.get('/', authenticateToken, async (_req, res) => {
+function validarProveedor(body) {
+  const rfc = analizarRFC(body.rfc);
+  if (!rfc.valido) throw badRequest(mensajeErrorRFC(rfc), rfc.errores);
+  if (rfc.tipo === 'Genérico') throw badRequest('Un proveedor no puede usar un RFC genérico.');
+  return {
+    razon_social: v.text(body.razon_social, 'La razón social', { max: 150 }).toUpperCase(),
+    rfc: rfc.rfc,
+    telefono: v.telefono(body.telefono),
+    estatus: v.estatus(body.estatus)
+  };
+}
+
+// GET /api/proveedores
+router.get('/', asyncHandler(async (_req, res) => {
+  const [proveedores] = await pool.query('SELECT * FROM Proveedores ORDER BY id_proveedor DESC');
+  const [productos] = await pool.query(`
+    SELECT pp.*, pr.nombre AS producto_nombre, pr.precio_venta
+    FROM Proveedor_Productos pp
+    JOIN Productos pr ON pp.producto_id = pr.id_producto
+    ORDER BY pr.nombre
+  `);
+  res.json(proveedores.map((prov) => ({ ...prov, productos: productos.filter((p) => p.proveedor_id === prov.id_proveedor) })));
+}));
+
+// POST /api/proveedores
+router.post('/', asyncHandler(async (req, res) => {
+  const data = validarProveedor(req.body || {});
   try {
-    const [proveedores] = await pool.query('SELECT * FROM Proveedores ORDER BY id_proveedor DESC');
-    const [productos] = await pool.query(`
-      SELECT pp.*, pr.nombre AS producto_nombre, pr.precio_venta
-      FROM Proveedor_Productos pp
-      JOIN Productos pr ON pp.producto_id = pr.id_producto
-    `);
-
-    const data = proveedores.map((prov) => ({
-      ...prov,
-      productos: productos.filter((p) => p.proveedor_id === prov.id_proveedor)
-    }));
-
-    res.json(data);
+    const [result] = await pool.query('INSERT INTO Proveedores SET ?', [data]);
+    await registrarBitacora(req.user.id_empleado, `Registró proveedor ${data.rfc} - ${data.razon_social}`, 'PROVEEDORES');
+    res.status(201).json({ mensaje: 'Proveedor registrado.', id_proveedor: result.insertId, ...data });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err.code === 'ER_DUP_ENTRY') throw conflict(`Ya existe un proveedor con el RFC ${data.rfc}.`);
+    throw err;
   }
-});
+}));
 
-// POST /api/proveedores - Registrar proveedor
-router.post('/', authenticateToken, async (req, res) => {
+// PUT /api/proveedores/:id - acepta cambios parciales
+router.put('/:id', asyncHandler(async (req, res) => {
+  const id = v.id(req.params.id, 'El proveedor');
+  const [[actual]] = await pool.query('SELECT * FROM Proveedores WHERE id_proveedor = ?', [id]);
+  if (!actual) throw notFound('El proveedor no existe.');
+  const data = validarProveedor({ ...actual, ...req.body });
   try {
-    const { razon_social, rfc, telefono, estatus } = req.body;
-    const analisisRfc = analizarRFC(rfc);
-    const cleanRfc = analisisRfc.rfc;
-
-    if (!analisisRfc.valido) {
-      return res.status(400).json({ error: mensajeErrorRFC(analisisRfc), detalles: analisisRfc.errores });
-    }
-
-    const [result] = await pool.query(
-      'INSERT INTO Proveedores (razon_social, rfc, telefono, estatus) VALUES (?, ?, ?, ?)',
-      [razon_social.trim().toUpperCase(), cleanRfc, telefono || null, estatus || 'ACTIVO']
-    );
-
-    await registrarBitacora(req.user.id_empleado, `Registró proveedor ${cleanRfc}`, 'PROVEEDORES');
-    res.status(201).json({ id_proveedor: result.insertId, razon_social, rfc: cleanRfc });
+    await pool.query('UPDATE Proveedores SET ? WHERE id_proveedor = ?', [data, id]);
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'Ya existe un proveedor con este RFC.' });
-    }
-    res.status(500).json({ error: err.message });
+    if (err.code === 'ER_DUP_ENTRY') throw conflict(`Ya existe otro proveedor con el RFC ${data.rfc}.`);
+    throw err;
   }
-});
+  await registrarBitacora(req.user.id_empleado, `Actualizó proveedor #${id} (${data.rfc})`, 'PROVEEDORES');
+  res.json({ mensaje: 'Proveedor actualizado.', id_proveedor: id, ...data });
+}));
 
-// POST /api/proveedores/:id/productos - Asignar precio de compra de un producto
-router.post('/:id/productos', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { producto_id, precio_compra, codigo_proveedor } = req.body;
+// POST /api/proveedores/:id/productos - asigna o actualiza el precio de compra
+router.post('/:id/productos', asyncHandler(async (req, res) => {
+  const proveedorId = v.id(req.params.id, 'El proveedor');
+  const body = req.body || {};
+  const productoId = v.id(body.producto_id, 'El producto');
+  const precio = v.number(body.precio_compra, 'El precio de compra', { gt: 0, max: 9999999 });
+  const codigo = v.text(body.codigo_proveedor, 'El código del proveedor', { required: false, max: 50 });
 
-    if (!producto_id || precio_compra === undefined || Number(precio_compra) <= 0) {
-      return res.status(400).json({ error: 'producto_id y precio_compra válido (> 0) son obligatorios.' });
-    }
+  const [[prov]] = await pool.query('SELECT razon_social, estatus FROM Proveedores WHERE id_proveedor = ?', [proveedorId]);
+  if (!prov) throw notFound('El proveedor no existe.');
+  if (prov.estatus !== 'ACTIVO') throw badRequest('El proveedor está inactivo.');
+  const [[prod]] = await pool.query('SELECT nombre, precio_venta FROM Productos WHERE id_producto = ?', [productoId]);
+  if (!prod) throw badRequest('El producto no existe.');
 
-    const [result] = await pool.query(
-      'INSERT INTO Proveedor_Productos (proveedor_id, producto_id, precio_compra, codigo_proveedor) VALUES (?, ?, ?, ?)',
-      [Number(id), Number(producto_id), Number(precio_compra), codigo_proveedor || null]
-    );
+  const [result] = await pool.query(
+    `INSERT INTO Proveedor_Productos (proveedor_id, producto_id, precio_compra, codigo_proveedor) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE precio_compra = VALUES(precio_compra), codigo_proveedor = VALUES(codigo_proveedor)`,
+    [proveedorId, productoId, precio, codigo]
+  );
+  const actualizado = result.affectedRows === 2; // MySQL: 1 = insertado, 2 = actualizado
+  await registrarBitacora(
+    req.user.id_empleado,
+    `${actualizado ? 'Actualizó' : 'Asignó'} precio de compra $${precio} de "${prod.nombre}" con ${prov.razon_social}`,
+    'PROVEEDORES'
+  );
+  res.status(actualizado ? 200 : 201).json({
+    mensaje: actualizado ? 'Precio de compra actualizado.' : 'Precio de compra asignado.',
+    proveedor_id: proveedorId,
+    producto_id: productoId,
+    precio_compra: precio,
+    aviso: precio >= Number(prod.precio_venta) ? `El precio de compra es mayor o igual al de venta ($${prod.precio_venta}).` : undefined
+  });
+}));
 
-    await registrarBitacora(
-      req.user.id_empleado,
-      `Asignó precio de compra $${precio_compra} a producto #${producto_id} con proveedor #${id}`,
-      'PROVEEDORES'
-    );
-
-    res.status(201).json({
-      id_prov_prod: result.insertId,
-      proveedor_id: Number(id),
-      producto_id: Number(producto_id),
-      precio_compra: Number(precio_compra)
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// DELETE /api/proveedores/:id/productos/:productoId - quita el producto del proveedor
+router.delete('/:id/productos/:productoId', asyncHandler(async (req, res) => {
+  const proveedorId = v.id(req.params.id, 'El proveedor');
+  const productoId = v.id(req.params.productoId, 'El producto');
+  const [result] = await pool.query('DELETE FROM Proveedor_Productos WHERE proveedor_id = ? AND producto_id = ?', [proveedorId, productoId]);
+  if (result.affectedRows === 0) throw notFound('Ese producto no está asignado al proveedor.');
+  await registrarBitacora(req.user.id_empleado, `Quitó producto #${productoId} del proveedor #${proveedorId}`, 'PROVEEDORES');
+  res.json({ mensaje: 'Producto desvinculado del proveedor.' });
+}));
 
 module.exports = router;

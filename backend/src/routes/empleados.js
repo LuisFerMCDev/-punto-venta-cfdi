@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/db');
 const { authenticateToken, requireRole, registrarBitacora } = require('../middleware/auth');
+const { handleError } = require('../utils/http');
 
 const router = express.Router();
 
@@ -20,11 +21,14 @@ router.get('/', async (_req, res) => {
     );
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 
 function validarEmpleado({ nombre, usuario, rol, estatus, password }, { passwordRequerido }) {
+  if ([nombre, usuario].some((x) => typeof x !== 'string') || (password !== undefined && password !== null && typeof password !== 'string')) {
+    return 'Nombre, usuario y contraseña deben ser texto.';
+  }
   if (!nombre || !nombre.trim()) return 'El nombre del empleado es obligatorio.';
   if (!usuario || !USUARIO_REGEX.test(usuario.trim())) {
     return 'El usuario debe tener de 3 a 50 caracteres (letras, números, punto, guion o guion bajo).';
@@ -33,6 +37,7 @@ function validarEmpleado({ nombre, usuario, rol, estatus, password }, { password
   if (estatus && !ESTATUS.includes(estatus)) return `Estatus inválido. Valores permitidos: ${ESTATUS.join(', ')}.`;
   if (passwordRequerido && !password) return 'La contraseña es obligatoria.';
   if (password && password.length < 6) return 'La contraseña debe tener al menos 6 caracteres.';
+  if (password && password.length > 72) return 'La contraseña no puede exceder 72 caracteres.';
   return null;
 }
 
@@ -55,7 +60,7 @@ router.post('/', async (req, res) => {
     if (err.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Ya existe un empleado con ese nombre de usuario.' });
     }
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 
@@ -95,7 +100,7 @@ router.put('/:id', async (req, res) => {
     if (err.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Ya existe un empleado con ese nombre de usuario.' });
     }
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 

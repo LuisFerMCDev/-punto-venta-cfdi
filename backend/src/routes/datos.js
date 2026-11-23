@@ -1,11 +1,14 @@
 const express = require('express');
 const { pool } = require('../config/db');
-const { authenticateToken } = require('../middleware/auth');
+const { handleError } = require('../utils/http');
+const { authenticateToken, soloAdmin } = require('../middleware/auth');
 
 const router = express.Router();
+router.use(authenticateToken, soloAdmin);
 
 const TABLAS = [
   'Regimenes_Fiscales',
+  'Usos_CFDI',
   'Clientes',
   'Categorias',
   'Unidades_Medida',
@@ -14,6 +17,7 @@ const TABLAS = [
   'Proveedores',
   'Proveedor_Productos',
   'Empleados',
+  'Entradas_Inventario',
   'Ventas',
   'Detalle_Ventas',
   'Formas_Pago',
@@ -24,7 +28,7 @@ const TABLAS = [
   'Comprobantes_Fiscales'
 ];
 
-router.get('/resumen-bd', authenticateToken, async (_req, res) => {
+router.get('/resumen-bd', async (_req, res) => {
   try {
     const conteos = [];
     for (const tabla of TABLAS) {
@@ -33,11 +37,11 @@ router.get('/resumen-bd', authenticateToken, async (_req, res) => {
     }
     res.json({ base_datos: 'punto_venta_cfdi', tablas: conteos });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 
-router.get('/catalogos', authenticateToken, async (_req, res) => {
+router.get('/catalogos', async (_req, res) => {
   try {
     const [regimenes] = await pool.query('SELECT * FROM Regimenes_Fiscales ORDER BY clave_sat');
     const [unidades] = await pool.query('SELECT * FROM Unidades_Medida ORDER BY clave_sat');
@@ -45,11 +49,11 @@ router.get('/catalogos', authenticateToken, async (_req, res) => {
     const [categorias] = await pool.query('SELECT * FROM Categorias ORDER BY id_categoria');
     res.json({ regimenes, unidades, formas_pago, categorias });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 
-router.get('/productos', authenticateToken, async (_req, res) => {
+router.get('/productos', async (_req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT p.id_producto, p.clave_sat_id, p.nombre, p.precio_venta, p.stock, p.estatus,
@@ -61,11 +65,11 @@ router.get('/productos', authenticateToken, async (_req, res) => {
     `);
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 
-router.get('/clientes', authenticateToken, async (_req, res) => {
+router.get('/clientes', async (_req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT cl.id_cliente, cl.nombre_razon_social, cl.rfc, cl.email, cl.estatus,
@@ -76,7 +80,7 @@ router.get('/clientes', authenticateToken, async (_req, res) => {
     `);
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    handleError(res, err);
   }
 });
 

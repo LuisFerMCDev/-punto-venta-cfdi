@@ -1,90 +1,117 @@
 const express = require('express');
 const { pool } = require('../config/db');
-const { authenticateToken, registrarBitacora } = require('../middleware/auth');
+const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
+const { asyncHandler, badRequest, notFound, conflict } = require('../utils/http');
+const v = require('../utils/validate');
 
 const router = express.Router();
+router.use(authenticateToken);
 
-// 1. Regímenes Fiscales del SAT (c_RegimenFiscal)
-router.get('/regimenes', authenticateToken, async (_req, res) => {
-  try {
-    const [rows] = await pool.query('SELECT * FROM Regimenes_Fiscales ORDER BY clave_sat');
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+const lista = (sql) => asyncHandler(async (_req, res) => {
+  const [rows] = await pool.query(sql);
+  res.json(rows);
 });
 
-// 2. Unidades de Medida del SAT (c_ClaveUnidad)
-router.get('/unidades', authenticateToken, async (_req, res) => {
-  try {
-    const [rows] = await pool.query('SELECT * FROM Unidades_Medida ORDER BY clave_sat');
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// ---------- Consultas (todos los empleados) ----------
+router.get('/regimenes', lista('SELECT * FROM Regimenes_Fiscales ORDER BY clave_sat'));        // c_RegimenFiscal
+router.get('/usos-cfdi', lista('SELECT * FROM Usos_CFDI ORDER BY clave_sat'));                  // c_UsoCFDI
+router.get('/unidades', lista('SELECT * FROM Unidades_Medida ORDER BY clave_sat'));             // c_ClaveUnidad
+router.get('/formas-pago', lista('SELECT * FROM Formas_Pago ORDER BY clave_sat'));              // c_FormaPago
+router.get('/metodos-pago', lista('SELECT * FROM Metodos_Pago ORDER BY id_metodo_pago'));       // c_MetodoPago
+router.get('/categorias', lista('SELECT * FROM Categorias ORDER BY nombre_categoria'));
 
-// 3. Formas de Pago del SAT (c_FormaPago)
-router.get('/formas-pago', authenticateToken, async (_req, res) => {
-  try {
-    const [rows] = await pool.query('SELECT * FROM Formas_Pago ORDER BY clave_sat');
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// Claves de producto (c_ClaveProdServ). ?q= busca por clave o descripción
+router.get('/claves-productos', asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 50) : '';
+  const [rows] = q
+    ? await pool.query(
+        'SELECT * FROM Claves_Productos_SAT WHERE clave_sat LIKE ? OR descripcion LIKE ? ORDER BY clave_sat LIMIT 50',
+        [`${q}%`, `%${q}%`]
+      )
+    : await pool.query('SELECT * FROM Claves_Productos_SAT ORDER BY clave_sat');
+  res.json(rows);
+}));
 
-// Métodos de Pago del SAT (c_MetodoPago)
-router.get('/metodos-pago', authenticateToken, async (_req, res) => {
-  try {
-    const [rows] = await pool.query('SELECT * FROM Metodos_Pago ORDER BY id_metodo_pago');
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// ---------- Unidades de medida (solo administradores) ----------
+function validarUnidad(body) {
+  const clave = v.text(body.clave_sat, 'La clave de unidad', { max: 3 }).toUpperCase();
+  if (!/^[A-Z0-9]{2,3}$/.test(clave)) throw badRequest(`La clave de unidad "${clave}" debe tener 2 o 3 letras/números (ej. H87, KGM).`);
+  return {
+    clave_sat: clave,
+    descripcion: v.text(body.descripcion, 'La descripción', { max: 50 }),
+    permite_fraccion: v.bool(body.permite_fraccion),
+    estatus: v.estatus(body.estatus)
+  };
+}
 
-// Claves de Productos/Servicios del SAT (c_ClaveProdServ). ?q= busca por clave o descripción
-router.get('/claves-productos', authenticateToken, async (req, res) => {
+router.post('/unidades', soloAdmin, asyncHandler(async (req, res) => {
+  const data = validarUnidad(req.body || {});
   try {
-    const q = (req.query.q || '').trim();
-    const [rows] = q
-      ? await pool.query(
-          'SELECT * FROM Claves_Productos_SAT WHERE clave_sat LIKE ? OR descripcion LIKE ? ORDER BY clave_sat LIMIT 50',
-          [`${q}%`, `%${q}%`]
-        )
-      : await pool.query('SELECT * FROM Claves_Productos_SAT ORDER BY clave_sat');
-    res.json(rows);
+    const [r] = await pool.query('INSERT INTO Unidades_Medida SET ?', [data]);
+    await registrarBitacora(req.user.id_empleado, `Registró unidad ${data.clave_sat} (${data.descripcion})`, 'CATALOGOS');
+    res.status(201).json({ mensaje: 'Unidad registrada.', id_unidad: r.insertId, ...data });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err.code === 'ER_DUP_ENTRY') throw conflict(`La unidad ${data.clave_sat} ya existe.`);
+    throw err;
   }
-});
+}));
 
-// 4. Categorías de Productos
-router.get('/categorias', authenticateToken, async (_req, res) => {
-  try {
-    const [rows] = await pool.query('SELECT * FROM Categorias ORDER BY id_categoria');
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+router.put('/unidades/:id', soloAdmin, asyncHandler(async (req, res) => {
+  const id = v.id(req.params.id, 'La unidad');
+  const [[actual]] = await pool.query('SELECT * FROM Unidades_Medida WHERE id_unidad = ?', [id]);
+  if (!actual) throw notFound('La unidad no existe.');
+  const data = validarUnidad({ ...actual, ...req.body });
+  if (data.estatus === 'INACTIVO') {
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM Productos WHERE unidad_medida_id = ? AND estatus = "ACTIVO"', [id]);
+    if (n > 0) throw conflict(`No se puede desactivar: ${n} producto(s) activo(s) usan la unidad ${data.clave_sat}.`);
   }
-});
+  if (actual.permite_fraccion && !data.permite_fraccion) {
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM Productos WHERE unidad_medida_id = ? AND stock <> FLOOR(stock)', [id]);
+    if (n > 0) throw conflict(`No se puede quitar la opción de fracciones: ${n} producto(s) tienen existencia fraccionaria.`);
+  }
+  try {
+    await pool.query('UPDATE Unidades_Medida SET ? WHERE id_unidad = ?', [data, id]);
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') throw conflict(`La unidad ${data.clave_sat} ya existe.`);
+    throw err;
+  }
+  await registrarBitacora(req.user.id_empleado, `Actualizó unidad ${data.clave_sat}`, 'CATALOGOS');
+  res.json({ mensaje: 'Unidad actualizada.', id_unidad: id, ...data });
+}));
 
-router.post('/categorias', authenticateToken, async (req, res) => {
+// ---------- Categorías (solo administradores) ----------
+function validarCategoria(body) {
+  return {
+    nombre_categoria: v.text(body.nombre_categoria, 'El nombre de la categoría', { max: 100 }),
+    descripcion: v.text(body.descripcion, 'La descripción', { required: false, max: 500 })
+  };
+}
+
+router.post('/categorias', soloAdmin, asyncHandler(async (req, res) => {
+  const data = validarCategoria(req.body || {});
   try {
-    const { nombre_categoria, descripcion } = req.body;
-    if (!nombre_categoria) {
-      return res.status(400).json({ error: 'nombre_categoria es obligatorio.' });
-    }
-    const [result] = await pool.query(
-      'INSERT INTO Categorias (nombre_categoria, descripcion) VALUES (?, ?)',
-      [nombre_categoria.trim(), descripcion || null]
-    );
-    await registrarBitacora(req.user.id_empleado, `Registró categoría "${nombre_categoria}"`, 'CATALOGOS');
-    res.status(201).json({ id_categoria: result.insertId, nombre_categoria, descripcion });
+    const [r] = await pool.query('INSERT INTO Categorias SET ?', [data]);
+    await registrarBitacora(req.user.id_empleado, `Registró categoría "${data.nombre_categoria}"`, 'CATALOGOS');
+    res.status(201).json({ mensaje: 'Categoría creada.', id_categoria: r.insertId, ...data });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err.code === 'ER_DUP_ENTRY') throw conflict(`Ya existe la categoría "${data.nombre_categoria}".`);
+    throw err;
   }
-});
+}));
+
+router.put('/categorias/:id', soloAdmin, asyncHandler(async (req, res) => {
+  const id = v.id(req.params.id, 'La categoría');
+  const [[actual]] = await pool.query('SELECT * FROM Categorias WHERE id_categoria = ?', [id]);
+  if (!actual) throw notFound('La categoría no existe.');
+  const data = validarCategoria({ ...actual, ...req.body });
+  try {
+    await pool.query('UPDATE Categorias SET ? WHERE id_categoria = ?', [data, id]);
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') throw conflict(`Ya existe la categoría "${data.nombre_categoria}".`);
+    throw err;
+  }
+  await registrarBitacora(req.user.id_empleado, `Actualizó categoría "${data.nombre_categoria}"`, 'CATALOGOS');
+  res.json({ mensaje: 'Categoría actualizada.', id_categoria: id, ...data });
+}));
 
 module.exports = router;

@@ -1,73 +1,115 @@
--- Base de Datos: Punto de Venta con Facturación CFDI (XML)
--- Basado en el diagrama Entidad-Relación / Relacional del proyecto
+-- Base de Datos: Punto de Venta con Facturación CFDI 4.0 (XML)
+-- Basado en el diagrama Entidad-Relación / Relacional del proyecto.
+-- Para una base existente, aplica en orden los scripts de database/migraciones/.
 
 SET NAMES utf8mb4; -- El cliente de MySQL en Docker usa latin1 por defecto: sin esto los acentos se corrompen
 CREATE DATABASE IF NOT EXISTS punto_venta_cfdi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE punto_venta_cfdi;
 
--- 1. Regimenes_Fiscales
+-- =====================================================================
+-- CATÁLOGOS SAT (servidor de validación)
+-- =====================================================================
+
+-- c_RegimenFiscal
 CREATE TABLE Regimenes_Fiscales (
   id_regimen INT AUTO_INCREMENT PRIMARY KEY,
   clave_sat VARCHAR(10) NOT NULL UNIQUE,
-  descripcion VARCHAR(150) NOT NULL
+  descripcion VARCHAR(150) NOT NULL,
+  aplica_fisica BOOLEAN NOT NULL DEFAULT TRUE,
+  aplica_moral BOOLEAN NOT NULL DEFAULT TRUE
 );
 
--- 2. Clientes
-CREATE TABLE Clientes (
-  id_cliente INT AUTO_INCREMENT PRIMARY KEY,
-  nombre_razon_social VARCHAR(150) NOT NULL,
-  rfc VARCHAR(13) NOT NULL UNIQUE,
-  regimen_fiscal_id INT NOT NULL,
-  email VARCHAR(100),
-  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
-  CONSTRAINT fk_clientes_regimen FOREIGN KEY (regimen_fiscal_id) REFERENCES Regimenes_Fiscales(id_regimen)
+-- c_UsoCFDI
+CREATE TABLE Usos_CFDI (
+  clave_sat VARCHAR(4) PRIMARY KEY,
+  descripcion VARCHAR(150) NOT NULL,
+  aplica_fisica BOOLEAN NOT NULL DEFAULT TRUE,
+  aplica_moral BOOLEAN NOT NULL DEFAULT TRUE
 );
 
--- 3. Categorias
-CREATE TABLE Categorias (
-  id_categoria INT AUTO_INCREMENT PRIMARY KEY,
-  nombre_categoria VARCHAR(100) NOT NULL,
-  descripcion TEXT
-);
-
--- 4. Unidades_Medida
+-- c_ClaveUnidad
 CREATE TABLE Unidades_Medida (
   id_unidad INT AUTO_INCREMENT PRIMARY KEY,
   clave_sat VARCHAR(10) NOT NULL UNIQUE,
-  descripcion VARCHAR(50) NOT NULL
+  descripcion VARCHAR(50) NOT NULL,
+  permite_fraccion BOOLEAN NOT NULL DEFAULT FALSE, -- KGM/LTR aceptan 1.5; H87 (pieza) no
+  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
+  CONSTRAINT chk_unidades_estatus CHECK (estatus IN ('ACTIVO', 'INACTIVO'))
 );
 
--- 4b. Claves_Productos_SAT (catálogo c_ClaveProdServ para validar productos)
+-- c_ClaveProdServ
 CREATE TABLE Claves_Productos_SAT (
   clave_sat VARCHAR(20) PRIMARY KEY,
   descripcion VARCHAR(255) NOT NULL
 );
 
--- 5. Productos
+-- c_FormaPago
+CREATE TABLE Formas_Pago (
+  id_forma_pago INT AUTO_INCREMENT PRIMARY KEY,
+  clave_sat VARCHAR(10) NOT NULL UNIQUE,
+  descripcion VARCHAR(100) NOT NULL
+);
+
+-- c_MetodoPago (PUE / PPD)
+CREATE TABLE Metodos_Pago (
+  id_metodo_pago INT AUTO_INCREMENT PRIMARY KEY,
+  clave_sat VARCHAR(3) NOT NULL UNIQUE,
+  descripcion VARCHAR(100) NOT NULL
+);
+
+-- =====================================================================
+-- APP PUNTO DE VENTA
+-- =====================================================================
+
+CREATE TABLE Clientes (
+  id_cliente INT AUTO_INCREMENT PRIMARY KEY,
+  nombre_razon_social VARCHAR(150) NOT NULL,
+  rfc VARCHAR(13) NOT NULL UNIQUE,
+  regimen_fiscal_id INT NOT NULL,
+  codigo_postal CHAR(5) NOT NULL,           -- DomicilioFiscalReceptor (CFDI 4.0)
+  uso_cfdi VARCHAR(4) NOT NULL DEFAULT 'G03',
+  email VARCHAR(100),
+  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
+  CONSTRAINT fk_clientes_regimen FOREIGN KEY (regimen_fiscal_id) REFERENCES Regimenes_Fiscales(id_regimen),
+  CONSTRAINT fk_clientes_uso FOREIGN KEY (uso_cfdi) REFERENCES Usos_CFDI(clave_sat),
+  CONSTRAINT chk_clientes_cp CHECK (codigo_postal REGEXP '^[0-9]{5}$'),
+  CONSTRAINT chk_clientes_estatus CHECK (estatus IN ('ACTIVO', 'INACTIVO'))
+);
+
+CREATE TABLE Categorias (
+  id_categoria INT AUTO_INCREMENT PRIMARY KEY,
+  nombre_categoria VARCHAR(100) NOT NULL UNIQUE,
+  descripcion TEXT
+);
+
 CREATE TABLE Productos (
   id_producto INT AUTO_INCREMENT PRIMARY KEY,
   clave_sat_id VARCHAR(20) NOT NULL,
   categoria_id INT NOT NULL,
   unidad_medida_id INT NOT NULL,
   nombre VARCHAR(150) NOT NULL,
-  precio_venta DECIMAL(12,2) NOT NULL,
+  precio_venta DECIMAL(12,2) NOT NULL,      -- sin IVA
+  tasa_iva DECIMAL(6,4) NOT NULL DEFAULT 0.1600,
   stock DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
   CONSTRAINT fk_productos_clave_sat FOREIGN KEY (clave_sat_id) REFERENCES Claves_Productos_SAT(clave_sat),
   CONSTRAINT fk_productos_categoria FOREIGN KEY (categoria_id) REFERENCES Categorias(id_categoria),
-  CONSTRAINT fk_productos_unidad FOREIGN KEY (unidad_medida_id) REFERENCES Unidades_Medida(id_unidad)
+  CONSTRAINT fk_productos_unidad FOREIGN KEY (unidad_medida_id) REFERENCES Unidades_Medida(id_unidad),
+  CONSTRAINT chk_productos_precio CHECK (precio_venta > 0),
+  CONSTRAINT chk_productos_stock CHECK (stock >= 0),
+  CONSTRAINT chk_productos_iva CHECK (tasa_iva IN (0.0000, 0.1600)),
+  CONSTRAINT chk_productos_estatus CHECK (estatus IN ('ACTIVO', 'INACTIVO'))
 );
 
--- 6. Proveedores
 CREATE TABLE Proveedores (
   id_proveedor INT AUTO_INCREMENT PRIMARY KEY,
   razon_social VARCHAR(150) NOT NULL,
   rfc VARCHAR(13) NOT NULL UNIQUE,
   telefono VARCHAR(20),
-  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO'
+  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
+  CONSTRAINT chk_proveedores_estatus CHECK (estatus IN ('ACTIVO', 'INACTIVO'))
 );
 
--- 7. Proveedor_Productos
 CREATE TABLE Proveedor_Productos (
   id_prov_prod INT AUTO_INCREMENT PRIMARY KEY,
   proveedor_id INT NOT NULL,
@@ -75,27 +117,39 @@ CREATE TABLE Proveedor_Productos (
   precio_compra DECIMAL(12,2) NOT NULL,
   codigo_proveedor VARCHAR(50),
   CONSTRAINT fk_provprod_proveedor FOREIGN KEY (proveedor_id) REFERENCES Proveedores(id_proveedor),
-  CONSTRAINT fk_provprod_producto FOREIGN KEY (producto_id) REFERENCES Productos(id_producto)
+  CONSTRAINT fk_provprod_producto FOREIGN KEY (producto_id) REFERENCES Productos(id_producto),
+  CONSTRAINT uq_provprod UNIQUE (proveedor_id, producto_id),
+  CONSTRAINT chk_provprod_precio CHECK (precio_compra > 0)
 );
 
--- 8. Empleados
 CREATE TABLE Empleados (
   id_empleado INT AUTO_INCREMENT PRIMARY KEY,
   nombre VARCHAR(150) NOT NULL,
   usuario VARCHAR(50) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   rol VARCHAR(50) NOT NULL,
-  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO'
+  estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
+  CONSTRAINT chk_empleados_rol CHECK (rol IN ('ADMIN', 'CAJERO')),
+  CONSTRAINT chk_empleados_estatus CHECK (estatus IN ('ACTIVO', 'INACTIVO'))
 );
 
--- 8b. Metodos_Pago (catálogo c_MetodoPago: PUE / PPD)
-CREATE TABLE Metodos_Pago (
-  id_metodo_pago INT AUTO_INCREMENT PRIMARY KEY,
-  clave_sat VARCHAR(3) NOT NULL UNIQUE,
-  descripcion VARCHAR(100) NOT NULL
+-- Entradas de inventario (compras a proveedor / ajustes)
+CREATE TABLE Entradas_Inventario (
+  id_entrada INT AUTO_INCREMENT PRIMARY KEY,
+  producto_id INT NOT NULL,
+  proveedor_id INT NULL,
+  empleado_id INT NOT NULL,
+  cantidad DECIMAL(12,2) NOT NULL,
+  costo_unitario DECIMAL(12,2) NULL,
+  nota VARCHAR(255),
+  fecha_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_entrada_producto FOREIGN KEY (producto_id) REFERENCES Productos(id_producto),
+  CONSTRAINT fk_entrada_proveedor FOREIGN KEY (proveedor_id) REFERENCES Proveedores(id_proveedor),
+  CONSTRAINT fk_entrada_empleado FOREIGN KEY (empleado_id) REFERENCES Empleados(id_empleado),
+  CONSTRAINT chk_entrada_cantidad CHECK (cantidad > 0),
+  CONSTRAINT chk_entrada_costo CHECK (costo_unitario IS NULL OR costo_unitario > 0)
 );
 
--- 9. Ventas
 CREATE TABLE Ventas (
   id_venta INT AUTO_INCREMENT PRIMARY KEY,
   folio VARCHAR(50) NOT NULL UNIQUE,
@@ -107,12 +161,17 @@ CREATE TABLE Ventas (
   iva DECIMAL(12,2) NOT NULL,
   total DECIMAL(12,2) NOT NULL,
   estatus VARCHAR(20) NOT NULL DEFAULT 'COMPLETADA',
+  motivo_cancelacion VARCHAR(255) NULL,
+  cancelada_por INT NULL,
+  fecha_cancelacion DATETIME NULL,
   CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES Clientes(id_cliente),
   CONSTRAINT fk_ventas_empleado FOREIGN KEY (empleado_id) REFERENCES Empleados(id_empleado),
-  CONSTRAINT fk_ventas_metodo FOREIGN KEY (metodo_pago_id) REFERENCES Metodos_Pago(id_metodo_pago)
+  CONSTRAINT fk_ventas_metodo FOREIGN KEY (metodo_pago_id) REFERENCES Metodos_Pago(id_metodo_pago),
+  CONSTRAINT fk_ventas_cancelada_por FOREIGN KEY (cancelada_por) REFERENCES Empleados(id_empleado),
+  CONSTRAINT chk_ventas_estatus CHECK (estatus IN ('COMPLETADA', 'CANCELADA')),
+  CONSTRAINT chk_ventas_montos CHECK (subtotal >= 0 AND iva >= 0 AND total >= 0)
 );
 
--- 10. Detalle_Ventas
 CREATE TABLE Detalle_Ventas (
   id_detalle INT AUTO_INCREMENT PRIMARY KEY,
   venta_id INT NOT NULL,
@@ -120,38 +179,32 @@ CREATE TABLE Detalle_Ventas (
   cantidad DECIMAL(12,2) NOT NULL,
   precio_unitario DECIMAL(12,2) NOT NULL,
   importe DECIMAL(12,2) NOT NULL,
+  tasa_iva DECIMAL(6,4) NOT NULL DEFAULT 0.1600,
+  iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,   -- IVA del renglón: la suma cuadra con Ventas.iva y con el XML
   CONSTRAINT fk_detventas_venta FOREIGN KEY (venta_id) REFERENCES Ventas(id_venta),
-  CONSTRAINT fk_detventas_producto FOREIGN KEY (producto_id) REFERENCES Productos(id_producto)
+  CONSTRAINT fk_detventas_producto FOREIGN KEY (producto_id) REFERENCES Productos(id_producto),
+  CONSTRAINT chk_detventas_cantidad CHECK (cantidad > 0)
 );
 
--- 11. Formas_Pago
-CREATE TABLE Formas_Pago (
-  id_forma_pago INT AUTO_INCREMENT PRIMARY KEY,
-  clave_sat VARCHAR(10) NOT NULL UNIQUE,
-  descripcion VARCHAR(100) NOT NULL
-);
-
--- 12. Venta_Formas_Pago
 CREATE TABLE Venta_Formas_Pago (
   id_venta_pago INT AUTO_INCREMENT PRIMARY KEY,
   venta_id INT NOT NULL,
   forma_pago_id INT NOT NULL,
   monto DECIMAL(12,2) NOT NULL,
   CONSTRAINT fk_ventapago_venta FOREIGN KEY (venta_id) REFERENCES Ventas(id_venta),
-  CONSTRAINT fk_ventapago_forma FOREIGN KEY (forma_pago_id) REFERENCES Formas_Pago(id_forma_pago)
+  CONSTRAINT fk_ventapago_forma FOREIGN KEY (forma_pago_id) REFERENCES Formas_Pago(id_forma_pago),
+  CONSTRAINT chk_ventapago_monto CHECK (monto >= 0)
 );
 
--- 13. Bitacora
 CREATE TABLE Bitacora (
   id_bitacora BIGINT AUTO_INCREMENT PRIMARY KEY,
   empleado_id INT NOT NULL,
-  accion VARCHAR(100) NOT NULL,
+  accion VARCHAR(255) NOT NULL,
   modulo VARCHAR(50) NOT NULL,
   fecha_hora TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_bitacora_empleado FOREIGN KEY (empleado_id) REFERENCES Empleados(id_empleado)
 );
 
--- 14. Certificados_CSD
 CREATE TABLE Certificados_CSD (
   id_certificado INT AUTO_INCREMENT PRIMARY KEY,
   rfc_emisor VARCHAR(13) NOT NULL,
@@ -164,7 +217,6 @@ CREATE TABLE Certificados_CSD (
   estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO'
 );
 
--- 15. Comprobantes_Fiscales
 CREATE TABLE Comprobantes_Fiscales (
   id_fiscal INT AUTO_INCREMENT PRIMARY KEY,
   venta_id INT NOT NULL UNIQUE,
@@ -178,27 +230,39 @@ CREATE TABLE Comprobantes_Fiscales (
   rfc_prov_certif VARCHAR(13) NOT NULL,
   xml_timbrado LONGTEXT NOT NULL,
   estatus_fiscal VARCHAR(20) NOT NULL DEFAULT 'TIMBRADO',
+  fecha_cancelacion DATETIME NULL,
   CONSTRAINT fk_comp_venta FOREIGN KEY (venta_id) REFERENCES Ventas(id_venta),
-  CONSTRAINT fk_comp_certificado FOREIGN KEY (certificado_id) REFERENCES Certificados_CSD(id_certificado)
+  CONSTRAINT fk_comp_certificado FOREIGN KEY (certificado_id) REFERENCES Certificados_CSD(id_certificado),
+  CONSTRAINT chk_comp_estatus CHECK (estatus_fiscal IN ('TIMBRADO', 'CANCELADO'))
 );
 
--- ==========================================
+-- =====================================================================
 -- DATOS INICIALES (CATÁLOGOS SAT Y DEMO)
--- ==========================================
+-- =====================================================================
 
-INSERT INTO Regimenes_Fiscales (clave_sat, descripcion) VALUES
-('601', 'General de Ley Personas Morales'),
-('605', 'Sueldos y Salarios e Ingresos Asimilados a Salarios'),
-('612', 'Personas Físicas con Actividades Empresariales y Profesionales'),
-('616', 'Sin obligaciones fiscales'),
-('626', 'Régimen Simplificado de Confianza');
+INSERT INTO Regimenes_Fiscales (clave_sat, descripcion, aplica_fisica, aplica_moral) VALUES
+('601', 'General de Ley Personas Morales', FALSE, TRUE),
+('605', 'Sueldos y Salarios e Ingresos Asimilados a Salarios', TRUE, FALSE),
+('612', 'Personas Físicas con Actividades Empresariales y Profesionales', TRUE, FALSE),
+('616', 'Sin obligaciones fiscales', TRUE, FALSE),
+('626', 'Régimen Simplificado de Confianza', TRUE, TRUE);
 
-INSERT INTO Unidades_Medida (clave_sat, descripcion) VALUES
-('H87', 'Pieza'),
-('KGM', 'Kilogramo'),
-('LTR', 'Litro'),
-('E48', 'Unidad de servicio'),
-('XBX', 'Caja');
+-- Subconjunto del catálogo c_UsoCFDI
+INSERT INTO Usos_CFDI (clave_sat, descripcion, aplica_fisica, aplica_moral) VALUES
+('G01', 'Adquisición de mercancías', TRUE, TRUE),
+('G02', 'Devoluciones, descuentos o bonificaciones', TRUE, TRUE),
+('G03', 'Gastos en general', TRUE, TRUE),
+('I04', 'Equipo de cómputo y accesorios', TRUE, TRUE),
+('D01', 'Honorarios médicos, dentales y gastos hospitalarios', TRUE, FALSE),
+('S01', 'Sin efectos fiscales', TRUE, TRUE),
+('CP01', 'Pagos', TRUE, TRUE);
+
+INSERT INTO Unidades_Medida (clave_sat, descripcion, permite_fraccion) VALUES
+('H87', 'Pieza', FALSE),
+('KGM', 'Kilogramo', TRUE),
+('LTR', 'Litro', TRUE),
+('E48', 'Unidad de servicio', FALSE),
+('XBX', 'Caja', FALSE);
 
 INSERT INTO Formas_Pago (clave_sat, descripcion) VALUES
 ('01', 'Efectivo'),
@@ -237,27 +301,30 @@ INSERT INTO Categorias (nombre_categoria, descripcion) VALUES
 ('Abarrotes', 'Productos de consumo general'),
 ('Servicios', 'Servicios técnicos y soporte');
 
--- Empleados iniciales (password: admin123 y cajero123 con bcrypt)
+-- Empleados iniciales. El backend reemplaza este hash de ejemplo al arrancar
+-- por admin123 / cajero123 (ver ensureDemoPasswords en backend/src/index.js).
 INSERT INTO Empleados (nombre, usuario, password_hash, rol, estatus) VALUES
 ('Administrador General', 'admin', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ADMIN', 'ACTIVO'),
 ('Luis Cajero', 'cajero1', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CAJERO', 'ACTIVO');
 
-INSERT INTO Clientes (nombre_razon_social, rfc, regimen_fiscal_id, email, estatus) VALUES
-('PÚBLICO EN GENERAL', 'XAXX010101000', 4, 'ventas@tiendademo.mx', 'ACTIVO'),
-('TECNOLOGÍA AVANZADA DEL NORTE SA DE CV', 'TAN200512AB3', 1, 'facturacion@tanorte.mx', 'ACTIVO'),
-('MARÍA FERNANDA LÓPEZ PÉREZ', 'LOPM920415HDF', 3, 'mflopez@correo.com', 'ACTIVO');
+-- RFC de ejemplo con dígito verificador correcto
+INSERT INTO Clientes (nombre_razon_social, rfc, regimen_fiscal_id, codigo_postal, uso_cfdi, email, estatus) VALUES
+('PÚBLICO EN GENERAL', 'XAXX010101000', 4, '64000', 'S01', NULL, 'ACTIVO'),
+('TECNOLOGÍA AVANZADA DEL NORTE SA DE CV', 'TAN200512AB4', 1, '64000', 'G03', 'facturacion@tanorte.mx', 'ACTIVO'),
+('MARÍA FERNANDA LÓPEZ PÉREZ', 'LOPM920415HD7', 3, '06600', 'G03', 'mflopez@correo.com', 'ACTIVO');
 
-INSERT INTO Productos (clave_sat_id, categoria_id, unidad_medida_id, nombre, precio_venta, stock, estatus) VALUES
-('43211708', 1, 1, 'Mouse Inalámbrico Logitech M185', 289.00, 35.00, 'ACTIVO'),
-('43211706', 1, 1, 'Teclado Mecánico USB RGB', 799.00, 18.00, 'ACTIVO'),
-('14111507', 2, 5, 'Caja 5000 Hojas Papel Bond Carta', 650.00, 24.00, 'ACTIVO'),
-('44121701', 2, 1, 'Bolígrafo Punto Medio Negro (Paquete 12)', 85.00, 60.00, 'ACTIVO'),
-('50202301', 3, 1, 'Agua Purificada 1L', 18.00, 120.00, 'ACTIVO'),
-('81111812', 4, 4, 'Servicio de Mantenimiento Preventivo PC', 450.00, 999.00, 'ACTIVO');
+-- El agua purificada (alimento) lleva IVA tasa 0%
+INSERT INTO Productos (clave_sat_id, categoria_id, unidad_medida_id, nombre, precio_venta, tasa_iva, stock, estatus) VALUES
+('43211708', 1, 1, 'Mouse Inalámbrico Logitech M185', 289.00, 0.16, 35.00, 'ACTIVO'),
+('43211706', 1, 1, 'Teclado Mecánico USB RGB', 799.00, 0.16, 18.00, 'ACTIVO'),
+('14111507', 2, 5, 'Caja 5000 Hojas Papel Bond Carta', 650.00, 0.16, 24.00, 'ACTIVO'),
+('44121701', 2, 1, 'Bolígrafo Punto Medio Negro (Paquete 12)', 85.00, 0.16, 60.00, 'ACTIVO'),
+('50202301', 3, 1, 'Agua Purificada 1L', 18.00, 0.00, 120.00, 'ACTIVO'),
+('81111812', 4, 4, 'Servicio de Mantenimiento Preventivo PC', 450.00, 0.16, 999.00, 'ACTIVO');
 
 INSERT INTO Proveedores (razon_social, rfc, telefono, estatus) VALUES
-('MAYORISTA TECH DE MÉXICO SA DE CV', 'MTM150320KL9', '5512345678', 'ACTIVO'),
-('PAPELERA CENTRAL DEL SUR SA DE CV', 'PCS180711RT4', '5587654321', 'ACTIVO');
+('MAYORISTA TECH DE MÉXICO SA DE CV', 'MTM150320KL0', '5512345678', 'ACTIVO'),
+('PAPELERA CENTRAL DEL SUR SA DE CV', 'PCS180711RT2', '5587654321', 'ACTIVO');
 
 INSERT INTO Proveedor_Productos (proveedor_id, producto_id, precio_compra, codigo_proveedor) VALUES
 (1, 1, 195.00, 'LOG-M185'),
