@@ -1,0 +1,46 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: pos_cfdi_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password_123
+      MYSQL_DATABASE: punto_venta_cfdi
+      MYSQL_USER: pos_user
+      MYSQL_PASSWORD: pos_pass123
+    ports:
+      - "3307:3306"
+    volumes:
+      - pos_mysql_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  backend:
+    build: ./backend
+    container_name: pos_cfdi_backend
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PORT: 4000
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: pos_user
+      DB_PASSWORD: pos_pass123
+      DB_NAME: punto_venta_cfdi
+      JWT_SECRET: pos_cfdi_super_secret_key_2026
+    ports:
+      - "4000:4000"
+
+  frontend:
+    build: ./frontend
+    container_name: pos_cfdi_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_PROXY: http://backend:4000
+    ports:
+      - "5173:5173"
+
+volumes:
+  pos_mysql_data:

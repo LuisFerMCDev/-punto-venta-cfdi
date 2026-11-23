@@ -1,0 +1,31 @@
+const mysql = require('mysql2/promise');
+
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_USER || 'pos_user',
+  password: process.env.DB_PASSWORD || 'pos_pass123',
+  database: process.env.DB_NAME || 'punto_venta_cfdi',
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  decimalNumbers: true
+});
+
+async function waitForDatabase(retries = 20, delayMs = 3000) {
+  for (let i = 1; i <= retries; i++) {
+    try {
+      const conn = await pool.getConnection();
+      await conn.ping();
+      conn.release();
+      console.log('✅ Conexión a MySQL establecida correctamente.');
+      return;
+    } catch (err) {
+      console.log(`⏳ Esperando a MySQL (intento ${i}/${retries}): ${err.message}`);
+      await new Promise((res) => setTimeout(res, delayMs));
+    }
+  }
+  throw new Error('No se pudo conectar a MySQL después de varios intentos.');
+}
+
+module.exports = { pool, waitForDatabase };
