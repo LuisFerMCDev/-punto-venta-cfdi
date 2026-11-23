@@ -1,7 +1,7 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { authenticateToken, registrarBitacora } = require('../middleware/auth');
-const { validarRFC } = require('../utils/validators');
+const { analizarRFC, mensajeErrorRFC } = require('../utils/validators');
 
 const router = express.Router();
 
@@ -24,12 +24,11 @@ router.get('/', authenticateToken, async (_req, res) => {
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { nombre_razon_social, rfc, regimen_fiscal_id, email, estatus } = req.body;
-    const cleanRfc = (rfc || '').trim().toUpperCase();
+    const analisisRfc = analizarRFC(rfc);
+    const cleanRfc = analisisRfc.rfc;
 
-    if (!validarRFC(cleanRfc)) {
-      return res.status(400).json({
-        error: `El RFC "${cleanRfc}" no cumple con el formato oficial del SAT (12 caracteres para personas morales o 13 para personas físicas).`
-      });
+    if (!analisisRfc.valido) {
+      return res.status(400).json({ error: mensajeErrorRFC(analisisRfc), detalles: analisisRfc.errores });
     }
 
     if (!nombre_razon_social || !nombre_razon_social.trim()) {
@@ -68,10 +67,11 @@ router.put('/:id', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { nombre_razon_social, rfc, regimen_fiscal_id, email, estatus } = req.body;
-    const cleanRfc = (rfc || '').trim().toUpperCase();
+    const analisisRfc = analizarRFC(rfc);
+    const cleanRfc = analisisRfc.rfc;
 
-    if (!validarRFC(cleanRfc)) {
-      return res.status(400).json({ error: 'RFC inválido.' });
+    if (!analisisRfc.valido) {
+      return res.status(400).json({ error: mensajeErrorRFC(analisisRfc), detalles: analisisRfc.errores });
     }
 
     await pool.query(

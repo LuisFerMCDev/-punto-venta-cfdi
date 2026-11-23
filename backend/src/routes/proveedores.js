@@ -1,7 +1,7 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { authenticateToken, registrarBitacora } = require('../middleware/auth');
-const { validarRFC } = require('../utils/validators');
+const { analizarRFC, mensajeErrorRFC } = require('../utils/validators');
 
 const router = express.Router();
 
@@ -30,10 +30,11 @@ router.get('/', authenticateToken, async (_req, res) => {
 router.post('/', authenticateToken, async (req, res) => {
   try {
     const { razon_social, rfc, telefono, estatus } = req.body;
-    const cleanRfc = (rfc || '').trim().toUpperCase();
+    const analisisRfc = analizarRFC(rfc);
+    const cleanRfc = analisisRfc.rfc;
 
-    if (!validarRFC(cleanRfc)) {
-      return res.status(400).json({ error: 'RFC del proveedor inválido.' });
+    if (!analisisRfc.valido) {
+      return res.status(400).json({ error: mensajeErrorRFC(analisisRfc), detalles: analisisRfc.errores });
     }
 
     const [result] = await pool.query(
