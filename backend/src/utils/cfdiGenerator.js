@@ -15,7 +15,7 @@ function generarComprobanteCFDI({ venta, cliente, detalles, formasPago, certific
   const uuid = uuidv4().toUpperCase();
   const fechaTimbrado = new Date().toISOString().slice(0, 19);
   const formaPagoPrincipal = formasPago.length > 0 ? formasPago[0].clave_sat : '01';
-  const metodoPago = formaPagoPrincipal === '99' ? 'PPD' : 'PUE';
+  const metodoPago = venta.metodo_pago_clave || (formaPagoPrincipal === '99' ? 'PPD' : 'PUE');
 
   const cadenaOriginal = `||4.0|${venta.folio}|${fechaTimbrado}|${formaPagoPrincipal}|${Number(venta.subtotal).toFixed(2)}|MXN|${Number(venta.total).toFixed(2)}|I|${metodoPago}|64000|${certificado.rfc_emisor}|601|${cliente.rfc}|${cliente.regimen_clave_sat}|${uuid}||`;
 

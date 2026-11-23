@@ -12,6 +12,7 @@ const clientesRoutes = require('./routes/clientes');
 const proveedoresRoutes = require('./routes/proveedores');
 const ventasRoutes = require('./routes/ventas');
 const bitacoraRoutes = require('./routes/bitacora');
+const empleadosRoutes = require('./routes/empleados');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -31,12 +32,21 @@ app.use('/api/clientes', clientesRoutes);
 app.use('/api/proveedores', proveedoresRoutes);
 app.use('/api/ventas', ventasRoutes);
 app.use('/api/bitacora', bitacoraRoutes);
+app.use('/api/empleados', empleadosRoutes);
+
+// Hash de ejemplo de init.sql: solo se reemplaza mientras siga sin cambiar,
+// para no pisar contraseñas que se modifiquen desde el módulo de Empleados.
+const SEED_HASH = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
 async function ensureDemoPasswords() {
-  const adminHash = await bcrypt.hash('admin123', 10);
-  const cajeroHash = await bcrypt.hash('cajero123', 10);
-  await pool.query('UPDATE Empleados SET password_hash = ? WHERE usuario = "admin"', [adminHash]);
-  await pool.query('UPDATE Empleados SET password_hash = ? WHERE usuario = "cajero1"', [cajeroHash]);
+  const demos = [['admin', 'admin123'], ['cajero1', 'cajero123']];
+  for (const [usuario, password] of demos) {
+    const hash = await bcrypt.hash(password, 10);
+    await pool.query(
+      'UPDATE Empleados SET password_hash = ? WHERE usuario = ? AND password_hash = ?',
+      [hash, usuario, SEED_HASH]
+    );
+  }
 }
 
 async function start() {

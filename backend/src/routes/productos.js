@@ -41,6 +41,11 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'El precio de venta debe ser un número mayor a 0.' });
     }
 
+    const [claveSat] = await pool.query('SELECT clave_sat FROM Claves_Productos_SAT WHERE clave_sat = ?', [String(clave_sat_id).trim()]);
+    if (claveSat.length === 0) {
+      return res.status(400).json({ error: `La clave ${clave_sat_id} no existe en el catálogo de claves de productos SAT (c_ClaveProdServ).` });
+    }
+
     // Verificar existencia de FKs
     const [cat] = await pool.query('SELECT id_categoria FROM Categorias WHERE id_categoria = ?', [categoria_id]);
     const [uni] = await pool.query('SELECT id_unidad FROM Unidades_Medida WHERE id_unidad = ?', [unidad_medida_id]);
@@ -84,6 +89,12 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
     if (clave_sat_id && !validarClaveProductoSAT(clave_sat_id)) {
       return res.status(400).json({ error: 'clave_sat_id debe tener 8 dígitos.' });
+    }
+    if (clave_sat_id) {
+      const [claveSat] = await pool.query('SELECT clave_sat FROM Claves_Productos_SAT WHERE clave_sat = ?', [String(clave_sat_id).trim()]);
+      if (claveSat.length === 0) {
+        return res.status(400).json({ error: `La clave ${clave_sat_id} no existe en el catálogo de claves de productos SAT (c_ClaveProdServ).` });
+      }
     }
 
     await pool.query(

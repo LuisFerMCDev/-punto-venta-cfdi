@@ -20,6 +20,15 @@ function authenticateToken(req, res, next) {
   });
 }
 
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.rol)) {
+      return res.status(403).json({ error: `Acceso restringido. Rol requerido: ${roles.join(' o ')}.` });
+    }
+    next();
+  };
+}
+
 async function registrarBitacora(empleadoId, accion, modulo) {
   try {
     await pool.query(
@@ -31,4 +40,4 @@ async function registrarBitacora(empleadoId, accion, modulo) {
   }
 }
 
-module.exports = { authenticateToken, registrarBitacora, JWT_SECRET };
+module.exports = { authenticateToken, requireRole, registrarBitacora, JWT_SECRET };

@@ -8,8 +8,11 @@ const MODULES = [
   { id: 'clientes', label: '👥 Clientes (RFC)' },
   { id: 'proveedores', label: '🚚 Proveedores' },
   { id: 'catalogos', label: '📚 Catálogos SAT' },
+  { id: 'empleados', label: '🪪 Empleados', roles: ['ADMIN'] },
   { id: 'bitacora', label: '📝 Bitácora' }
 ];
+
+const EMPTY_EMP = { nombre: '', usuario: '', password: '', rol: 'CAJERO', estatus: 'ACTIVO' };
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -30,6 +33,9 @@ export default function App() {
   const [unidades, setUnidades] = useState([]);
   const [formasPago, setFormasPago] = useState([]);
   const [categorias, setCategorias] = useState([]);
+  const [metodosPago, setMetodosPago] = useState([]);
+  const [clavesSat, setClavesSat] = useState([]);
+  const [empleados, setEmpleados] = useState([]);
 
   const [banner, setBanner] = useState({ type: '', text: '' });
   const [xmlModal, setXmlModal] = useState(null);
@@ -39,6 +45,7 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [selectedCliente, setSelectedCliente] = useState('');
   const [selectedFormaPago, setSelectedFormaPago] = useState('');
+  const [selectedMetodoPago, setSelectedMetodoPago] = useState('');
 
   // Forms
   const [newProd, setNewProd] = useState({
@@ -49,6 +56,8 @@ export default function App() {
   });
   const [newProv, setNewProv] = useState({ razon_social: '', rfc: '', telefono: '' });
   const [newProvProd, setNewProvProd] = useState({ proveedor_id: '', producto_id: '', precio_compra: '', codigo_proveedor: '' });
+  const [empForm, setEmpForm] = useState(EMPTY_EMP);
+  const [editingEmpId, setEditingEmpId] = useState(null);
 
   function notify(type, text) {
     setBanner({ type, text });
@@ -57,7 +66,8 @@ export default function App() {
 
   async function loadAllData() {
     try {
-      const [prods, clis, provs, vts, regs, unis, fps, cats, bits] = await Promise.all([
+      const isAdmin = user?.rol === 'ADMIN';
+      const [prods, clis, provs, vts, regs, unis, fps, cats, bits, mps, claves, emps] = await Promise.all([
         apiRequest('/productos'),
         apiRequest('/clientes'),
         apiRequest('/proveedores'),
@@ -66,7 +76,10 @@ export default function App() {
         apiRequest('/catalogos/unidades'),
         apiRequest('/catalogos/formas-pago'),
         apiRequest('/catalogos/categorias'),
-        apiRequest('/bitacora')
+        apiRequest('/bitacora'),
+        apiRequest('/catalogos/metodos-pago'),
+        apiRequest('/catalogos/claves-productos'),
+        isAdmin ? apiRequest('/empleados') : Promise.resolve([])
       ]);
       setProductos(prods);
       setClientes(clis);
@@ -77,9 +90,16 @@ export default function App() {
       setFormasPago(fps);
       setCategorias(cats);
       setBitacora(bits);
+      setMetodosPago(mps);
+      setClavesSat(claves);
+      setEmpleados(emps);
 
       if (!selectedCliente && clis.length > 0) setSelectedCliente(String(clis[0].id_cliente));
       if (!selectedFormaPago && fps.length > 0) setSelectedFormaPago(String(fps[0].id_forma_pago));
+      if (!selectedMetodoPago) {
+        const pue = mps.find((m) => m.clave_sat === 'PUE');
+        if (pue) setSelectedMetodoPago(String(pue.id_metodo_pago));
+      }
     } catch (err) {
       notify('error', err.message);
     }
@@ -150,6 +170,15 @@ export default function App() {
     );
   }
 
+  // Regla SAT: forma 99 (Por definir) va con PPD; cualquier otra forma, con PUE
+  function handleFormaPagoChange(idForma) {
+    setSelectedFormaPago(idForma);
+    const forma = formasPago.find((f) => String(f.id_forma_pago) === idForma);
+    const clave = forma && forma.clave_sat === '99' ? 'PPD' : 'PUE';
+    const metodo = metodosPago.find((m) => m.clave_sat === clave);
+    if (metodo) setSelectedMetodoPago(String(metodo.id_metodo_pago));
+  }
+
   const cartSubtotal = cart.reduce((sum, i) => sum + Number(i.precio_venta) * i.cantidad, 0);
   const cartIva = cartSubtotal * 0.16;
   const cartTotal = cartSubtotal + cartIva;
@@ -161,6 +190,7 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({
           cliente_id: Number(selectedCliente),
+          metodo_pago_id: Number(selectedMetodoPago),
           items: cart.map((c) => ({ producto_id: c.id_producto, cantidad: c.cantidad })),
           formas_pago: [{ forma_pago_id: Number(selectedFormaPago), monto: Number(cartTotal.toFixed(2)) }]
         })
@@ -259,6 +289,47 @@ export default function App() {
     }
   }
 
+  async function handleSaveEmpleado(e) {
+    e.preventDefault();
+    try {
+      if (editingEmpId) {
+        await apiRequest(`/empleados/${editingEmpId}`, { method: 'PUT', body: JSON.stringify(empForm) });
+        notify('success', 'Empleado actualizado.');
+      } else {
+        await apiRequest('/empleados', { method: 'POST', body: JSON.stringify(empForm) });
+        notify('success', 'Empleado registrado.');
+      }
+      cancelEditEmpleado();
+      await loadAllData();
+    } catch (err) {
+      notify('error', err.message);
+    }
+  }
+
+  function startEditEmpleado(emp) {
+    setEditingEmpId(emp.id_empleado);
+    setEmpForm({ nombre: emp.nombre, usuario: emp.usuario, password: '', rol: emp.rol, estatus: emp.estatus });
+  }
+
+  function cancelEditEmpleado() {
+    setEditingEmpId(null);
+    setEmpForm(EMPTY_EMP);
+  }
+
+  async function toggleEstatusEmpleado(emp) {
+    try {
+      const estatus = emp.estatus === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO';
+      await apiRequest(`/empleados/${emp.id_empleado}`, {
+        method: 'PUT',
+        body: JSON.stringify({ nombre: emp.nombre, usuario: emp.usuario, rol: emp.rol, estatus })
+      });
+      notify('success', `Empleado ${emp.usuario} ahora está ${estatus}.`);
+      await loadAllData();
+    } catch (err) {
+      notify('error', err.message);
+    }
+  }
+
   if (!user) {
     return (
       <div className="login-wrapper">
@@ -326,7 +397,7 @@ export default function App() {
           <h2>POS • CFDI 4.0</h2>
           <span>MySQL + Express + React</span>
         </div>
-        {MODULES.map((m) => (
+        {MODULES.filter((m) => !m.roles || m.roles.includes(user.rol)).map((m) => (
           <button
             key={m.id}
             className={`nav-btn ${activeTab === m.id ? 'active' : ''}`}
@@ -397,10 +468,21 @@ export default function App() {
 
                 <div className="form-group">
                   <label>Forma de Pago (SAT)</label>
-                  <select value={selectedFormaPago} onChange={(e) => setSelectedFormaPago(e.target.value)}>
+                  <select value={selectedFormaPago} onChange={(e) => handleFormaPagoChange(e.target.value)}>
                     {formasPago.map((f) => (
                       <option key={f.id_forma_pago} value={f.id_forma_pago}>
                         {f.clave_sat} — {f.descripcion}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Método de Pago (SAT)</label>
+                  <select value={selectedMetodoPago} onChange={(e) => setSelectedMetodoPago(e.target.value)}>
+                    {metodosPago.map((m) => (
+                      <option key={m.id_metodo_pago} value={m.id_metodo_pago}>
+                        {m.clave_sat} — {m.descripcion}
                       </option>
                     ))}
                   </select>
@@ -475,6 +557,7 @@ export default function App() {
                     <th>Fecha</th>
                     <th>Cliente</th>
                     <th>Total</th>
+                    <th>Método</th>
                     <th>Estado Fiscal</th>
                     <th>Acciones CFDI</th>
                   </tr>
@@ -486,6 +569,7 @@ export default function App() {
                       <td>{new Date(v.fecha_hora).toLocaleString()}</td>
                       <td>{v.cliente_rfc} — {v.cliente_nombre}</td>
                       <td><strong>${Number(v.total).toFixed(2)}</strong></td>
+                      <td><span className="badge badge-blue">{v.metodo_pago_clave}</span></td>
                       <td>
                         {v.uuid_folio_fiscal ? (
                           <span className="badge badge-green">TIMBRADO</span>
@@ -522,13 +606,25 @@ export default function App() {
               <form onSubmit={handleCreateProduct}>
                 <div className="form-row">
                   <div className="form-group">
-                    <label>Clave SAT (8 dígitos)</label>
+                    <label>Clave SAT (catálogo c_ClaveProdServ)</label>
                     <input
-                      placeholder="43211708"
+                      list="claves-sat"
+                      placeholder="Escribe clave o descripción..."
                       value={newProd.clave_sat_id}
                       onChange={(e) => setNewProd({ ...newProd, clave_sat_id: e.target.value })}
                       required
                     />
+                    <datalist id="claves-sat">
+                      {clavesSat.map((c) => (
+                        <option key={c.clave_sat} value={c.clave_sat}>{c.descripcion}</option>
+                      ))}
+                    </datalist>
+                    {newProd.clave_sat_id && (
+                      <small style={{ color: 'var(--muted)' }}>
+                        {clavesSat.find((c) => c.clave_sat === newProd.clave_sat_id.trim())?.descripcion
+                          || '⚠️ Clave no encontrada en el catálogo'}
+                      </small>
+                    )}
                   </div>
                   <div className="form-group">
                     <label>Nombre</label>
@@ -826,6 +922,28 @@ export default function App() {
                 </table>
               </div>
               <div className="card">
+                <h3>Métodos de Pago</h3>
+                <table>
+                  <thead><tr><th>Clave SAT</th><th>Descripción</th></tr></thead>
+                  <tbody>
+                    {metodosPago.map((m) => (
+                      <tr key={m.id_metodo_pago}><td><strong>{m.clave_sat}</strong></td><td>{m.descripcion}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="card">
+                <h3>Claves de Productos / Servicios</h3>
+                <table>
+                  <thead><tr><th>Clave SAT</th><th>Descripción</th></tr></thead>
+                  <tbody>
+                    {clavesSat.map((c) => (
+                      <tr key={c.clave_sat}><td><strong>{c.clave_sat}</strong></td><td>{c.descripcion}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="card">
                 <h3>Unidades de Medida</h3>
                 <table>
                   <thead><tr><th>Clave SAT</th><th>Descripción</th></tr></thead>
@@ -847,6 +965,103 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'empleados' && user.rol === 'ADMIN' && (
+          <>
+            <div className="page-header">
+              <h1>Empleados</h1>
+              <span className="badge badge-blue">{empleados.length} registrados</span>
+            </div>
+            <div className="card">
+              <h3 style={{ marginBottom: '0.85rem' }}>
+                {editingEmpId ? `Editar empleado #${editingEmpId}` : 'Nuevo Empleado'}
+              </h3>
+              <form onSubmit={handleSaveEmpleado}>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Nombre completo</label>
+                    <input value={empForm.nombre} onChange={(e) => setEmpForm({ ...empForm, nombre: e.target.value })} required />
+                  </div>
+                  <div className="form-group">
+                    <label>Usuario (login)</label>
+                    <input value={empForm.usuario} onChange={(e) => setEmpForm({ ...empForm, usuario: e.target.value })} required />
+                  </div>
+                  <div className="form-group">
+                    <label>{editingEmpId ? 'Nueva contraseña (opcional)' : 'Contraseña'}</label>
+                    <input
+                      type="password"
+                      minLength={6}
+                      value={empForm.password}
+                      onChange={(e) => setEmpForm({ ...empForm, password: e.target.value })}
+                      required={!editingEmpId}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Rol</label>
+                    <select value={empForm.rol} onChange={(e) => setEmpForm({ ...empForm, rol: e.target.value })}>
+                      <option value="CAJERO">CAJERO</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Estatus</label>
+                    <select value={empForm.estatus} onChange={(e) => setEmpForm({ ...empForm, estatus: e.target.value })}>
+                      <option value="ACTIVO">ACTIVO</option>
+                      <option value="INACTIVO">INACTIVO</option>
+                    </select>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button type="submit" className="btn btn-primary">
+                    {editingEmpId ? 'Guardar Cambios' : 'Registrar Empleado'}
+                  </button>
+                  {editingEmpId && (
+                    <button type="button" className="btn btn-secondary" onClick={cancelEditEmpleado}>Cancelar</button>
+                  )}
+                </div>
+              </form>
+            </div>
+
+            <div className="card">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th>Usuario</th>
+                    <th>Rol</th>
+                    <th>Estatus</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {empleados.map((emp) => (
+                    <tr key={emp.id_empleado}>
+                      <td>{emp.id_empleado}</td>
+                      <td>{emp.nombre}</td>
+                      <td><code>{emp.usuario}</code></td>
+                      <td><span className="badge badge-blue">{emp.rol}</span></td>
+                      <td>
+                        <span className={`badge ${emp.estatus === 'ACTIVO' ? 'badge-green' : 'badge-yellow'}`}>{emp.estatus}</span>
+                      </td>
+                      <td style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => startEditEmpleado(emp)}>Editar</button>
+                        {emp.id_empleado !== user.id_empleado && (
+                          <button
+                            className={`btn btn-sm ${emp.estatus === 'ACTIVO' ? 'btn-danger' : 'btn-success'}`}
+                            onClick={() => toggleEstatusEmpleado(emp)}
+                          >
+                            {emp.estatus === 'ACTIVO' ? 'Desactivar' : 'Activar'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </>
         )}

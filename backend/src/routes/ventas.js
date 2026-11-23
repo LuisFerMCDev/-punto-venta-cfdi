@@ -9,11 +9,12 @@ router.get('/', authenticateToken, async (_req, res) => {
   try {
     const [rows] = await pool.query(`
       SELECT v.*, c.nombre_razon_social AS cliente_nombre, c.rfc AS cliente_rfc,
-             e.nombre AS empleado_nombre,
+             e.nombre AS empleado_nombre, mp.clave_sat AS metodo_pago_clave,
              cf.id_fiscal, cf.uuid_folio_fiscal, cf.estatus_fiscal, cf.fecha_timbrado
       FROM Ventas v
       JOIN Clientes c ON v.cliente_id = c.id_cliente
       JOIN Empleados e ON v.empleado_id = e.id_empleado
+      JOIN Metodos_Pago mp ON v.metodo_pago_id = mp.id_metodo_pago
       LEFT JOIN Comprobantes_Fiscales cf ON v.id_venta = cf.venta_id
       ORDER BY v.id_venta DESC
     `);
@@ -26,12 +27,38 @@ router.get('/', authenticateToken, async (_req, res) => {
 router.post('/', authenticateToken, async (req, res) => {
   const conn = await pool.getConnection();
   try {
-    const { cliente_id, items, formas_pago } = req.body;
+    const { cliente_id, items, formas_pago, metodo_pago_id } = req.body;
     if (!cliente_id || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Se requiere cliente_id y al menos un producto en items.' });
     }
     if (!Array.isArray(formas_pago) || formas_pago.length === 0) {
       return res.status(400).json({ error: 'Se requiere al menos una forma de pago con su monto.' });
+    }
+
+    // Método de pago (c_MetodoPago). Por defecto PUE.
+    const [metodos] = await conn.query(
+      'SELECT * FROM Metodos_Pago WHERE id_metodo_pago = ?',
+      [metodo_pago_id ? Number(metodo_pago_id) : 1]
+    );
+    if (metodos.length === 0) {
+      return res.status(400).json({ error: 'El método de pago no existe en el catálogo SAT (c_MetodoPago).' });
+    }
+    const metodo = metodos[0];
+
+    // Reglas SAT: PPD exige forma de pago 99 (Por definir); PUE no la permite.
+    const [fps] = await conn.query(
+      'SELECT id_forma_pago, clave_sat FROM Formas_Pago WHERE id_forma_pago IN (?)',
+      [formas_pago.map((fp) => Number(fp.forma_pago_id))]
+    );
+    if (fps.length !== new Set(formas_pago.map((fp) => Number(fp.forma_pago_id))).size) {
+      return res.status(400).json({ error: 'Alguna forma de pago no existe en el catálogo SAT (c_FormaPago).' });
+    }
+    const usa99 = fps.some((f) => f.clave_sat === '99');
+    if (metodo.clave_sat === 'PPD' && (!usa99 || fps.length > 1)) {
+      return res.status(400).json({ error: 'Con método PPD la forma de pago debe ser 99 (Por definir).' });
+    }
+    if (metodo.clave_sat === 'PUE' && usa99) {
+      return res.status(400).json({ error: 'Con método PUE no se permite la forma de pago 99 (Por definir). Usa PPD.' });
     }
 
     await conn.beginTransaction();
@@ -82,9 +109,9 @@ router.post('/', authenticateToken, async (req, res) => {
 
     const folio = `V-${Date.now().toString().slice(-8)}`;
     const [ventaRes] = await conn.query(
-      `INSERT INTO Ventas (folio, cliente_id, empleado_id, fecha_hora, subtotal, iva, total, estatus)
-       VALUES (?, ?, ?, NOW(), ?, ?, ?, 'COMPLETADA')`,
-      [folio, cliente_id, req.user.id_empleado, subtotal, iva, total]
+      `INSERT INTO Ventas (folio, cliente_id, empleado_id, metodo_pago_id, fecha_hora, subtotal, iva, total, estatus)
+       VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, 'COMPLETADA')`,
+      [folio, cliente_id, req.user.id_empleado, metodo.id_metodo_pago, subtotal, iva, total]
     );
     const idVenta = ventaRes.insertId;
 
@@ -106,7 +133,7 @@ router.post('/', authenticateToken, async (req, res) => {
     await conn.commit();
     await registrarBitacora(req.user.id_empleado, `Registró venta ${folio} por $${total}`, 'VENTAS');
 
-    res.status(201).json({ id_venta: idVenta, folio, subtotal, iva, total });
+    res.status(201).json({ id_venta: idVenta, folio, metodo_pago: metodo.clave_sat, subtotal, iva, total });
   } catch (err) {
     await conn.rollback();
     res.status(400).json({ error: err.message });
@@ -124,7 +151,12 @@ router.post('/:id/timbrar', authenticateToken, async (req, res) => {
       return res.json(existing[0]);
     }
 
-    const [ventas] = await pool.query('SELECT * FROM Ventas WHERE id_venta = ?', [id]);
+    const [ventas] = await pool.query(
+      `SELECT v.*, mp.clave_sat AS metodo_pago_clave
+       FROM Ventas v JOIN Metodos_Pago mp ON v.metodo_pago_id = mp.id_metodo_pago
+       WHERE v.id_venta = ?`,
+      [id]
+    );
     if (ventas.length === 0) {
       return res.status(404).json({ error: 'Venta no encontrada.' });
     }

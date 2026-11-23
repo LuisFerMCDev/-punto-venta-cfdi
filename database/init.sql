@@ -36,6 +36,12 @@ CREATE TABLE Unidades_Medida (
   descripcion VARCHAR(50) NOT NULL
 );
 
+-- 4b. Claves_Productos_SAT (catálogo c_ClaveProdServ para validar productos)
+CREATE TABLE Claves_Productos_SAT (
+  clave_sat VARCHAR(20) PRIMARY KEY,
+  descripcion VARCHAR(255) NOT NULL
+);
+
 -- 5. Productos
 CREATE TABLE Productos (
   id_producto INT AUTO_INCREMENT PRIMARY KEY,
@@ -46,6 +52,7 @@ CREATE TABLE Productos (
   precio_venta DECIMAL(12,2) NOT NULL,
   stock DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
+  CONSTRAINT fk_productos_clave_sat FOREIGN KEY (clave_sat_id) REFERENCES Claves_Productos_SAT(clave_sat),
   CONSTRAINT fk_productos_categoria FOREIGN KEY (categoria_id) REFERENCES Categorias(id_categoria),
   CONSTRAINT fk_productos_unidad FOREIGN KEY (unidad_medida_id) REFERENCES Unidades_Medida(id_unidad)
 );
@@ -80,19 +87,28 @@ CREATE TABLE Empleados (
   estatus VARCHAR(20) NOT NULL DEFAULT 'ACTIVO'
 );
 
+-- 8b. Metodos_Pago (catálogo c_MetodoPago: PUE / PPD)
+CREATE TABLE Metodos_Pago (
+  id_metodo_pago INT AUTO_INCREMENT PRIMARY KEY,
+  clave_sat VARCHAR(3) NOT NULL UNIQUE,
+  descripcion VARCHAR(100) NOT NULL
+);
+
 -- 9. Ventas
 CREATE TABLE Ventas (
   id_venta INT AUTO_INCREMENT PRIMARY KEY,
   folio VARCHAR(50) NOT NULL UNIQUE,
   cliente_id INT NOT NULL,
   empleado_id INT NOT NULL,
+  metodo_pago_id INT NOT NULL DEFAULT 1,
   fecha_hora DATETIME NOT NULL,
   subtotal DECIMAL(12,2) NOT NULL,
   iva DECIMAL(12,2) NOT NULL,
   total DECIMAL(12,2) NOT NULL,
   estatus VARCHAR(20) NOT NULL DEFAULT 'COMPLETADA',
   CONSTRAINT fk_ventas_cliente FOREIGN KEY (cliente_id) REFERENCES Clientes(id_cliente),
-  CONSTRAINT fk_ventas_empleado FOREIGN KEY (empleado_id) REFERENCES Empleados(id_empleado)
+  CONSTRAINT fk_ventas_empleado FOREIGN KEY (empleado_id) REFERENCES Empleados(id_empleado),
+  CONSTRAINT fk_ventas_metodo FOREIGN KEY (metodo_pago_id) REFERENCES Metodos_Pago(id_metodo_pago)
 );
 
 -- 10. Detalle_Ventas
@@ -190,6 +206,30 @@ INSERT INTO Formas_Pago (clave_sat, descripcion) VALUES
 ('28', 'Tarjeta de débito'),
 ('99', 'Por definir');
 
+INSERT INTO Metodos_Pago (clave_sat, descripcion) VALUES
+('PUE', 'Pago en una sola exhibición'),
+('PPD', 'Pago en parcialidades o diferido');
+
+-- Subconjunto del catálogo c_ClaveProdServ del SAT (el oficial tiene ~52,000 claves)
+INSERT INTO Claves_Productos_SAT (clave_sat, descripcion) VALUES
+('01010101', 'No existe en el catálogo'),
+('14111507', 'Papel para impresora o fotocopiadora'),
+('43201803', 'Unidades de disco duro'),
+('43202005', 'Tarjetas de memoria flash'),
+('43211503', 'Computadores notebook'),
+('43211507', 'Computadores de escritorio'),
+('43211706', 'Teclados'),
+('43211708', 'Mouse o bola de seguimiento'),
+('43211902', 'Paneles o monitores de pantalla de cristal líquido LCD'),
+('43212105', 'Impresoras láser'),
+('44121701', 'Bolígrafos'),
+('44121708', 'Marcadores'),
+('44122003', 'Carpetas'),
+('50202301', 'Agua'),
+('50202306', 'Refrescos'),
+('81111812', 'Servicios de mantenimiento o soporte de hardware de computador'),
+('84111506', 'Servicios de facturación');
+
 INSERT INTO Categorias (nombre_categoria, descripcion) VALUES
 ('Electrónica', 'Equipos de cómputo, periféricos y accesorios'),
 ('Papelería', 'Artículos de oficina y papelería'),
@@ -210,8 +250,8 @@ INSERT INTO Productos (clave_sat_id, categoria_id, unidad_medida_id, nombre, pre
 ('43211708', 1, 1, 'Mouse Inalámbrico Logitech M185', 289.00, 35.00, 'ACTIVO'),
 ('43211706', 1, 1, 'Teclado Mecánico USB RGB', 799.00, 18.00, 'ACTIVO'),
 ('14111507', 2, 5, 'Caja 5000 Hojas Papel Bond Carta', 650.00, 24.00, 'ACTIVO'),
-('44121708', 2, 1, 'Bolígrafo Punto Medio Negro (Paquete 12)', 85.00, 60.00, 'ACTIVO'),
-('50202306', 3, 1, 'Agua Purificada 1L', 18.00, 120.00, 'ACTIVO'),
+('44121701', 2, 1, 'Bolígrafo Punto Medio Negro (Paquete 12)', 85.00, 60.00, 'ACTIVO'),
+('50202301', 3, 1, 'Agua Purificada 1L', 18.00, 120.00, 'ACTIVO'),
 ('81111812', 4, 4, 'Servicio de Mantenimiento Preventivo PC', 450.00, 999.00, 'ACTIVO');
 
 INSERT INTO Proveedores (razon_social, rfc, telefono, estatus) VALUES

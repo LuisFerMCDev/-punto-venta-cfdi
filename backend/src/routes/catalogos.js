@@ -34,6 +34,32 @@ router.get('/formas-pago', authenticateToken, async (_req, res) => {
   }
 });
 
+// Métodos de Pago del SAT (c_MetodoPago)
+router.get('/metodos-pago', authenticateToken, async (_req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM Metodos_Pago ORDER BY id_metodo_pago');
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Claves de Productos/Servicios del SAT (c_ClaveProdServ). ?q= busca por clave o descripción
+router.get('/claves-productos', authenticateToken, async (req, res) => {
+  try {
+    const q = (req.query.q || '').trim();
+    const [rows] = q
+      ? await pool.query(
+          'SELECT * FROM Claves_Productos_SAT WHERE clave_sat LIKE ? OR descripcion LIKE ? ORDER BY clave_sat LIMIT 50',
+          [`${q}%`, `%${q}%`]
+        )
+      : await pool.query('SELECT * FROM Claves_Productos_SAT ORDER BY clave_sat');
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // 4. Categorías de Productos
 router.get('/categorias', authenticateToken, async (_req, res) => {
   try {
