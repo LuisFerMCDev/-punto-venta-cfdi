@@ -13,7 +13,7 @@ function authenticateToken(req, res, next) {
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
     if (err) {
-      return res.status(403).json({ error: 'Token inválido o expirado.' });
+      return res.status(401).json({ error: 'Tu sesión expiró. Inicia sesión de nuevo.' });
     }
     req.user = user;
     next();
