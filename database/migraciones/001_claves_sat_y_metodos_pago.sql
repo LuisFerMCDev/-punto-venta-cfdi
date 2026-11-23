@@ -1,6 +1,7 @@
 -- Migración 001: catálogos Claves_Productos_SAT y Metodos_Pago
 -- Para bases creadas ANTES de este cambio (init.sql ya lo incluye en instalaciones nuevas).
 -- Uso: docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 punto_venta_cfdi < database/migraciones/001_claves_sat_y_metodos_pago.sql
+SET NAMES utf8mb4; -- El cliente de MySQL en Docker usa latin1 por defecto: sin esto los acentos se corrompen
 USE punto_venta_cfdi;
 
 CREATE TABLE IF NOT EXISTS Claves_Productos_SAT (

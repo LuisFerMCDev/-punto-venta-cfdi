@@ -1,6 +1,7 @@
 -- Base de Datos: Punto de Venta con Facturación CFDI (XML)
 -- Basado en el diagrama Entidad-Relación / Relacional del proyecto
 
+SET NAMES utf8mb4; -- El cliente de MySQL en Docker usa latin1 por defecto: sin esto los acentos se corrompen
 CREATE DATABASE IF NOT EXISTS punto_venta_cfdi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE punto_venta_cfdi;
 

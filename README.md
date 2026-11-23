@@ -37,10 +37,14 @@ Solo el rol **ADMIN** puede ver, registrar, editar, cambiar contraseña y activa
 Un empleado INACTIVO no puede iniciar sesión.
 
 ## Actualizar una base de datos existente
-Si tu volumen de MySQL se creó antes de los catálogos nuevos, aplica la migración:
+Si tu volumen de MySQL se creó antes de estos cambios, aplica las migraciones en orden
+(siempre con `--default-character-set=utf8mb4` para no corromper los acentos):
 
 ```bash
-docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 punto_venta_cfdi < database/migraciones/001_claves_sat_y_metodos_pago.sql
+docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/001_claves_sat_y_metodos_pago.sql
+docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/002_reparar_acentos.sql
 ```
+
+`002_reparar_acentos.sql` corrige textos como `BolÃ­grafos` → `Bolígrafos` (datos cargados con el cliente en latin1). Es seguro ejecutarla varias veces.
 
 O recrea la base desde cero (borra los datos): `docker compose down -v && docker compose up -d --build`
