@@ -1,19 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Boxes, CheckCircle2, Package, PackageX, Pencil, Plus, Tag } from 'lucide-react';
+import { AlertTriangle, Boxes, CheckCircle2, Package, PackagePlus, PackageX, Pencil, Plus, Tag } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtMoney, includesText, toneFromId } from '../lib/format';
 import { Badge, EmptyState, Field, FormModal, PageHeader, SearchInput, Stat, StatusBadge } from '../components/ui';
 
 const LOW_STOCK = 5;
-const EMPTY = { clave_sat_id: '', categoria_id: '', unidad_medida_id: '', nombre: '', precio_venta: '', stock: '', estatus: 'ACTIVO' };
+const EMPTY = { clave_sat_id: '', categoria_id: '', unidad_medida_id: '', nombre: '', precio_venta: '', tasa_iva: '0.16', stock: '', estatus: 'ACTIVO' };
+const EMPTY_ENTRADA = { cantidad: '', proveedor_id: '', costo_unitario: '', nota: '' };
 
-export default function ProductosView({ productos, categorias, unidades, clavesSat, notify, reload }) {
+export default function ProductosView({ productos, categorias, unidades, clavesSat, proveedores = [], notify, reload, isAdmin }) {
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState('all');
   const [stockFilter, setStockFilter] = useState('all');
   const [form, setForm] = useState(null); // null = cerrado
   const [editId, setEditId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [entrada, setEntrada] = useState(null); // { producto, form }
 
   const bajos = productos.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= LOW_STOCK);
   const agotados = productos.filter((p) => Number(p.stock) <= 0);
@@ -46,6 +48,7 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
       unidad_medida_id: String(p.unidad_medida_id),
       nombre: p.nombre,
       precio_venta: p.precio_venta,
+      tasa_iva: String(Number(p.tasa_iva)),
       stock: p.stock,
       estatus: p.estatus
     });
@@ -73,15 +76,37 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
+  async function saveEntrada(e) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await apiRequest(`/productos/${entrada.producto.id_producto}/entradas`, {
+        method: 'POST',
+        body: JSON.stringify(entrada.form)
+      });
+      notify('success', `Entrada registrada. "${entrada.producto.nombre}" ahora tiene ${res.stock}.`);
+      setEntrada(null);
+      await reload();
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  const setE = (k) => (e) => setEntrada({ ...entrada, form: { ...entrada.form, [k]: e.target.value } });
+  const unidadSel = form && unidades.find((u) => String(u.id_unidad) === String(form.unidad_medida_id));
+
   return (
     <>
       <PageHeader
         title="Productos y servicios"
         subtitle="Catálogo de venta con clave SAT, unidad de medida y existencias."
         actions={
-          <button className="btn btn-primary" onClick={openNew}>
-            <Plus size={17} /> Nuevo producto
-          </button>
+          isAdmin && (
+            <button className="btn btn-primary" onClick={openNew}>
+              <Plus size={17} /> Nuevo producto
+            </button>
+          )
         }
       />
 
@@ -140,7 +165,10 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                         <span className="code-pill">{p.unidad_clave_sat}</span>{' '}
                         <span className="muted">{p.unidad_descripcion}</span>
                       </td>
-                      <td className="right num cell-main">{fmtMoney(p.precio_venta)}</td>
+                      <td className="right num">
+                        <div className="cell-main">{fmtMoney(p.precio_venta)}</div>
+                        <div className="cell-sub">{Number(p.tasa_iva) === 0 ? 'IVA 0%' : '+ IVA 16%'}</div>
+                      </td>
                       <td className="right num">
                         {s <= 0 ? (
                           <Badge tone="danger">Agotado</Badge>
@@ -153,9 +181,21 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                       <td><StatusBadge estatus={p.estatus} /></td>
                       <td>
                         <div className="row-actions">
-                          <button className="icon-btn" onClick={() => openEdit(p)} aria-label={`Editar ${p.nombre}`} title="Editar">
-                            <Pencil size={15} />
-                          </button>
+                          {isAdmin && (
+                            <>
+                              <button
+                                className="icon-btn"
+                                onClick={() => setEntrada({ producto: p, form: EMPTY_ENTRADA })}
+                                aria-label={`Registrar entrada de ${p.nombre}`}
+                                title="Registrar entrada de inventario"
+                              >
+                                <PackagePlus size={15} />
+                              </button>
+                              <button className="icon-btn" onClick={() => openEdit(p)} aria-label={`Editar ${p.nombre}`} title="Editar">
+                                <Pencil size={15} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -232,8 +272,25 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                 <input className="input num" type="number" min="0.01" step="0.01" value={form.precio_venta} onChange={set('precio_venta')} required />
               </div>
             </Field>
-            <Field label="Existencia">
-              <input className="input num" type="number" min="0" step="1" value={form.stock} onChange={set('stock')} required />
+            <Field label="IVA" hint="Alimentos básicos y medicinas llevan tasa 0%">
+              <select className="input" value={form.tasa_iva} onChange={set('tasa_iva')}>
+                <option value="0.16">16% · tasa general</option>
+                <option value="0">0% · tasa cero</option>
+              </select>
+            </Field>
+            <Field
+              label="Existencia"
+              hint={editId ? 'Para compras usa «Registrar entrada»: queda registrada en el historial.' : null}
+            >
+              <input
+                className="input num"
+                type="number"
+                min="0"
+                step={unidadSel?.permite_fraccion ? '0.01' : '1'}
+                value={form.stock}
+                onChange={set('stock')}
+                required
+              />
             </Field>
             {editId && (
               <Field label="Estatus" className="span-2">
@@ -243,6 +300,59 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                 </select>
               </Field>
             )}
+          </>
+        )}
+      </FormModal>
+
+      <FormModal
+        open={!!entrada}
+        title="Registrar entrada de inventario"
+        subtitle={entrada ? `${entrada.producto.nombre} · existencia actual ${Number(entrada.producto.stock)}` : ''}
+        onClose={() => setEntrada(null)}
+        onSubmit={saveEntrada}
+        submitting={saving}
+        submitLabel="Registrar entrada"
+      >
+        {entrada && (
+          <>
+            <Field
+              label="Cantidad que entra"
+              hint={
+                entrada.form.cantidad && Number(entrada.form.cantidad) > 0
+                  ? `Nueva existencia: ${Number(entrada.producto.stock) + Number(entrada.form.cantidad)}`
+                  : entrada.producto.permite_fraccion ? 'Admite decimales' : 'Solo números enteros'
+              }
+            >
+              <input
+                className="input num"
+                type="number"
+                min={entrada.producto.permite_fraccion ? '0.01' : '1'}
+                step={entrada.producto.permite_fraccion ? '0.01' : '1'}
+                value={entrada.form.cantidad}
+                onChange={setE('cantidad')}
+                required
+              />
+            </Field>
+            <Field label="Proveedor" hint="Opcional">
+              <select className="input" value={entrada.form.proveedor_id} onChange={setE('proveedor_id')}>
+                <option value="">Sin proveedor (ajuste)</option>
+                {proveedores.filter((p) => p.estatus === 'ACTIVO').map((p) => (
+                  <option key={p.id_proveedor} value={p.id_proveedor}>{p.razon_social}</option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Costo unitario"
+              hint={entrada.form.proveedor_id ? 'Si lo capturas, se actualiza el precio de compra del proveedor' : 'Opcional'}
+            >
+              <div className="input-prefix">
+                <span>$</span>
+                <input className="input num" type="number" min="0.01" step="0.01" value={entrada.form.costo_unitario} onChange={setE('costo_unitario')} />
+              </div>
+            </Field>
+            <Field label="Nota" hint="Ej. número de factura del proveedor">
+              <input className="input" maxLength={255} value={entrada.form.nota} onChange={setE('nota')} />
+            </Field>
           </>
         )}
       </FormModal>

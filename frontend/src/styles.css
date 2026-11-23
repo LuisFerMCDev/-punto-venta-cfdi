@@ -1975,3 +1975,84 @@ th.right {
   color: var(--muted);
   font-weight: 600;
 }
+
+/* ---------- Corte de caja ---------- */
+.corte-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.corte-grid .span-all {
+  grid-column: 1 / -1;
+}
+
+.bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+  min-width: 60px;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.print-only {
+  display: none;
+}
+
+@media (max-width: 980px) {
+  .corte-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .sidebar,
+  .no-print,
+  .toasts {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .app-layout {
+    display: block;
+    height: auto;
+  }
+
+  .main {
+    overflow: visible;
+  }
+
+  .main-inner {
+    padding: 0;
+    max-width: none;
+  }
+
+  .card,
+  .stat {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .print-title {
+    margin-bottom: 1rem;
+  }
+
+  .print-title p {
+    color: #555;
+    font-size: 0.85rem;
+  }
+
+  .bar-fill {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

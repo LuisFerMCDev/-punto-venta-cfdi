@@ -97,9 +97,12 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
     if (e.key === 'Escape') setSearch('');
   }
 
-  const subtotal = cart.reduce((s, i) => s + Number(i.precio_venta) * i.cantidad, 0);
-  const iva = subtotal * 0.16;
-  const total = Number((subtotal + iva).toFixed(2));
+  // Mismo cálculo que el servidor: importe e IVA redondeados por renglón con la tasa de cada producto
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const subtotal = cart.reduce((s, i) => r2(s + r2(Number(i.precio_venta) * i.cantidad)), 0);
+  const iva = cart.reduce((s, i) => r2(s + r2(r2(Number(i.precio_venta) * i.cantidad) * Number(i.tasa_iva ?? 0.16))), 0);
+  const exentos = cart.some((i) => Number(i.tasa_iva) === 0);
+  const total = r2(subtotal + iva);
   const piezas = cart.reduce((s, i) => s + i.cantidad, 0);
   const recibidoNum = Number(recibido);
   const cambio = recibidoNum - total;
@@ -207,7 +210,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                     {qty > 0 && <span className="qty-bubble">{qty}</span>}
                     <div className="p-top">
                       <Badge className={`badge-tone ${toneFromId(p.categoria_id)}`}>{p.nombre_categoria}</Badge>
-                      <span className="code-pill">{p.clave_sat_id}</span>
+                      <span className="code-pill">{Number(p.tasa_iva) === 0 ? 'IVA 0%' : p.clave_sat_id}</span>
                     </div>
                     <div className="p-name">{p.nombre}</div>
                     <div className="p-bottom">
@@ -334,7 +337,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                 <span>{fmtMoney(subtotal)}</span>
               </div>
               <div className="row">
-                <span>IVA 16%</span>
+                <span>IVA{exentos ? ' (16% y 0%)' : ' 16%'}</span>
                 <span>{fmtMoney(iva)}</span>
               </div>
               <div className="row grand">

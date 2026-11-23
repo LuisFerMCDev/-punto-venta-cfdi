@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
   LogOut,
   Moon,
@@ -25,6 +26,7 @@ import ProveedoresView from './views/ProveedoresView';
 import CatalogosView from './views/CatalogosView';
 import EmpleadosView from './views/EmpleadosView';
 import BitacoraView from './views/BitacoraView';
+import CorteView from './views/CorteView';
 import XmlModal from './views/XmlModal';
 
 const NAV = [
@@ -32,7 +34,8 @@ const NAV = [
     group: 'Operación',
     items: [
       { id: 'pos', label: 'Punto de venta', icon: ShoppingCart },
-      { id: 'ventas', label: 'Ventas y CFDI', icon: ReceiptText }
+      { id: 'ventas', label: 'Ventas y CFDI', icon: ReceiptText },
+      { id: 'corte', label: 'Corte de caja', icon: BarChart3 }
     ]
   },
   {
@@ -40,7 +43,7 @@ const NAV = [
     items: [
       { id: 'productos', label: 'Productos', icon: Package },
       { id: 'clientes', label: 'Clientes', icon: Users },
-      { id: 'proveedores', label: 'Proveedores', icon: Truck }
+      { id: 'proveedores', label: 'Proveedores', icon: Truck, roles: ['ADMIN'] }
     ]
   },
   {
@@ -48,7 +51,7 @@ const NAV = [
     items: [
       { id: 'catalogos', label: 'Catálogos SAT', icon: BookOpen },
       { id: 'empleados', label: 'Empleados', icon: UserCog, roles: ['ADMIN'] },
-      { id: 'bitacora', label: 'Bitácora', icon: ScrollText }
+      { id: 'bitacora', label: 'Bitácora', icon: ScrollText, roles: ['ADMIN'] }
     ]
   }
 ];
@@ -66,6 +69,7 @@ const EMPTY_DATA = {
   categorias: [],
   metodosPago: [],
   clavesSat: [],
+  usosCfdi: [],
   empleados: []
 };
 
@@ -119,22 +123,25 @@ export default function App() {
     if (!user) return;
     try {
       const isAdmin = user.rol === 'ADMIN';
-      const [productos, clientes, proveedores, ventas, regimenes, unidades, formasPago, categorias, bitacora, metodosPago, clavesSat, empleados] =
+      // Lo que el cajero no tiene permitido no se pide (la API respondería 403)
+      const soloAdmin = (path) => (isAdmin ? apiRequest(path) : Promise.resolve([]));
+      const [productos, clientes, proveedores, ventas, regimenes, unidades, formasPago, categorias, bitacora, metodosPago, clavesSat, usosCfdi, empleados] =
         await Promise.all([
           apiRequest('/productos'),
           apiRequest('/clientes'),
-          apiRequest('/proveedores'),
+          soloAdmin('/proveedores'),
           apiRequest('/ventas'),
           apiRequest('/catalogos/regimenes'),
           apiRequest('/catalogos/unidades'),
           apiRequest('/catalogos/formas-pago'),
           apiRequest('/catalogos/categorias'),
-          apiRequest('/bitacora'),
+          soloAdmin('/bitacora'),
           apiRequest('/catalogos/metodos-pago'),
           apiRequest('/catalogos/claves-productos'),
-          isAdmin ? apiRequest('/empleados') : Promise.resolve([])
+          apiRequest('/catalogos/usos-cfdi'),
+          soloAdmin('/empleados')
         ]);
-      setData({ productos, clientes, proveedores, ventas, regimenes, unidades, formasPago, categorias, bitacora, metodosPago, clavesSat, empleados });
+      setData({ productos, clientes, proveedores, ventas, regimenes, unidades, formasPago, categorias, bitacora, metodosPago, clavesSat, usosCfdi, empleados });
     } catch (err) {
       notify('error', err.message);
     } finally {
@@ -210,8 +217,9 @@ export default function App() {
 
   const canSee = (item) => !item.roles || item.roles.includes(user.rol);
   const activeTab = NAV.flatMap((g) => g.items).find((i) => i.id === tab && canSee(i)) ? tab : 'pos';
-  const pendientes = data.ventas.filter((v) => !v.uuid_folio_fiscal).length;
-  const common = { notify, reload: loadAll };
+  const pendientes = data.ventas.filter((v) => !v.uuid_folio_fiscal && v.estatus !== 'CANCELADA').length;
+  const isAdmin = user.rol === 'ADMIN';
+  const common = { notify, reload: loadAll, isAdmin };
 
   return (
     <div className="app-layout">
@@ -283,11 +291,12 @@ export default function App() {
               {activeTab === 'pos' && <PosView {...common} {...data} onViewXml={viewXml} />}
               {activeTab === 'ventas' && <VentasView {...common} ventas={data.ventas} onViewXml={viewXml} goPos={() => go('pos')} />}
               {activeTab === 'productos' && <ProductosView {...common} {...data} />}
-              {activeTab === 'clientes' && <ClientesView {...common} clientes={data.clientes} regimenes={data.regimenes} />}
+              {activeTab === 'clientes' && <ClientesView {...common} clientes={data.clientes} regimenes={data.regimenes} usosCfdi={data.usosCfdi} />}
               {activeTab === 'proveedores' && <ProveedoresView {...common} proveedores={data.proveedores} productos={data.productos} />}
               {activeTab === 'catalogos' && <CatalogosView {...common} {...data} />}
               {activeTab === 'empleados' && <EmpleadosView {...common} empleados={data.empleados} user={user} />}
               {activeTab === 'bitacora' && <BitacoraView bitacora={data.bitacora} />}
+              {activeTab === 'corte' && <CorteView {...common} empleados={data.empleados} user={user} />}
             </>
           )}
         </div>
