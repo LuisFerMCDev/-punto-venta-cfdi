@@ -14,7 +14,7 @@ import {
   UserCog,
   Users
 } from 'lucide-react';
-import { apiRequest } from './api';
+import { apiRequest, reiniciarAvisoSesion } from './api';
 import { initials } from './lib/format';
 import { Toasts } from './components/ui';
 import Login from './views/Login';
@@ -107,7 +107,7 @@ export default function App() {
 
   const notify = useCallback((type, text) => {
     const id = ++toastSeq;
-    setToasts((t) => [...t.slice(-3), { id, type, text }]);
+    setToasts((t) => (t.some((x) => x.text === text) ? t : [...t.slice(-3), { id, type, text }]));
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), type === 'error' ? 6500 : 4000);
   }, []);
   const dismiss = (id) => setToasts((t) => t.filter((x) => x.id !== id));
@@ -143,7 +143,7 @@ export default function App() {
         ]);
       setData({ productos, clientes, proveedores, ventas, regimenes, unidades, formasPago, categorias, bitacora, metodosPago, clavesSat, usosCfdi, empleados });
     } catch (err) {
-      notify('error', err.message);
+      if (!err.sesionExpirada) notify('error', err.message);
     } finally {
       setLoading(false);
     }
@@ -158,9 +158,9 @@ export default function App() {
 
   // Sesión expirada (401 desde la API)
   useEffect(() => {
-    const onExpired = () => {
+    const onExpired = (e) => {
       logout();
-      notify('info', 'Tu sesión expiró. Vuelve a iniciar sesión.');
+      notify('info', e.detail || 'Tu sesión expiró. Vuelve a iniciar sesión.');
     };
     window.addEventListener('pos:session-expired', onExpired);
     return () => window.removeEventListener('pos:session-expired', onExpired);
@@ -200,6 +200,7 @@ export default function App() {
   }
 
   function handleLogin(res) {
+    reiniciarAvisoSesion();
     localStorage.setItem('pos_token', res.token);
     localStorage.setItem('pos_user', JSON.stringify(res.empleado));
     setUser(res.empleado);

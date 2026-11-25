@@ -1,5 +1,13 @@
 const API_BASE = '/api';
 
+// Evita que varias peticiones simultáneas con la sesión vencida disparen varios avisos:
+// solo la primera notifica a la app; las demás fallan en silencio.
+let sesionExpiradaAvisada = false;
+
+export function reiniciarAvisoSesion() {
+  sesionExpiradaAvisada = false;
+}
+
 export async function apiRequest(path, options = {}) {
   const token = localStorage.getItem('pos_token');
   const headers = {
@@ -10,9 +18,17 @@ export async function apiRequest(path, options = {}) {
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
 
-  // Sesión expirada: la app regresa al login
+  // Sesión vencida o cuenta desactivada: la app regresa al login (una sola vez)
   if (res.status === 401 && token && path !== '/auth/login') {
-    window.dispatchEvent(new Event('pos:session-expired'));
+    const data = await res.json().catch(() => ({}));
+    const mensaje = data.error || 'Tu sesión expiró. Inicia sesión de nuevo.';
+    if (!sesionExpiradaAvisada) {
+      sesionExpiradaAvisada = true;
+      window.dispatchEvent(new CustomEvent('pos:session-expired', { detail: mensaje }));
+    }
+    const err = new Error(mensaje);
+    err.sesionExpirada = true;
+    throw err;
   }
 
   if (options.raw) {
