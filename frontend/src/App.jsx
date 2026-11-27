@@ -33,9 +33,9 @@ const NAV = [
   {
     group: 'Operación',
     items: [
-      { id: 'pos', label: 'Punto de venta', icon: ShoppingCart },
-      { id: 'ventas', label: 'Ventas y CFDI', icon: ReceiptText },
-      { id: 'corte', label: 'Corte de caja', icon: BarChart3 }
+      { id: 'pos', label: 'Vender', icon: ShoppingCart },
+      { id: 'ventas', label: 'Ventas', icon: ReceiptText },
+      { id: 'corte', label: 'Corte', icon: BarChart3 }
     ]
   },
   {
@@ -49,7 +49,7 @@ const NAV = [
   {
     group: 'Administración',
     items: [
-      { id: 'catalogos', label: 'Catálogos SAT', icon: BookOpen },
+      { id: 'catalogos', label: 'Catálogos', icon: BookOpen },
       { id: 'empleados', label: 'Empleados', icon: UserCog, roles: ['ADMIN'] },
       { id: 'bitacora', label: 'Bitácora', icon: ScrollText, roles: ['ADMIN'] }
     ]
@@ -224,15 +224,12 @@ export default function App() {
 
   return (
     <div className="app-layout">
-      <aside className="sidebar">
+      <header className="topbar">
         <div className="brand">
           <div className="brand-mark">
-            <Store size={18} />
+            <Store size={17} />
           </div>
-          <div className="brand-text">
-            <div className="brand-name">Caja CFDI</div>
-            <div className="brand-sub">Punto de venta · CFDI 4.0</div>
-          </div>
+          <div className="brand-name">Caja CFDI</div>
         </div>
 
         <nav className="nav" aria-label="Módulos">
@@ -240,8 +237,7 @@ export default function App() {
             const items = g.items.filter(canSee);
             if (!items.length) return null;
             return (
-              <div className="nav-group" key={g.group}>
-                <div className="nav-group-label">{g.group}</div>
+              <div className="nav-group" key={g.group} role="group" aria-label={g.group}>
                 {items.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
@@ -250,8 +246,8 @@ export default function App() {
                     aria-current={activeTab === id ? 'page' : undefined}
                     title={label}
                   >
-                    <Icon size={18} />
-                    <span>{label}</span>
+                    <Icon size={17} />
+                    <span className="nav-label">{label}</span>
                     {id === 'ventas' && pendientes > 0 && (
                       <span className="nav-count" title={`${pendientes} ventas sin timbrar`}>{pendientes}</span>
                     )}
@@ -262,22 +258,20 @@ export default function App() {
           })}
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="user-card">
-            <span className="avatar tone-1">{initials(user.nombre)}</span>
-            <div className="who" style={{ minWidth: 0, flex: 1 }}>
-              <div className="name">{user.nombre}</div>
-              <div className="role">{user.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</div>
-            </div>
-            <button className="icon-btn-dark" onClick={toggleTheme} title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} aria-label="Cambiar tema">
-              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
-            <button className="icon-btn-dark" onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión">
-              <LogOut size={17} />
-            </button>
+        <div className="user-card">
+          <div className="who">
+            <div className="name">{user.nombre}</div>
+            <div className="role">{user.rol === 'ADMIN' ? 'Administrador' : 'Cajero'}</div>
           </div>
+          <span className="avatar" aria-hidden="true">{initials(user.nombre)}</span>
+          <button className="icon-btn-dark" onClick={toggleTheme} title={theme === 'dark' ? 'Usar modo claro' : 'Usar modo oscuro'} aria-label="Cambiar tema">
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <button className="icon-btn-dark" onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión">
+            <LogOut size={17} />
+          </button>
         </div>
-      </aside>
+      </header>
 
       <main className="main" ref={mainRef}>
         <div className="main-inner">
@@ -289,7 +283,7 @@ export default function App() {
             </div>
           ) : (
             <>
-              {activeTab === 'pos' && <PosView {...common} {...data} onViewXml={viewXml} />}
+              {activeTab === 'pos' && <PosView {...common} {...data} onViewXml={viewXml} user={user} />}
               {activeTab === 'ventas' && <VentasView {...common} ventas={data.ventas} onViewXml={viewXml} goPos={() => go('pos')} />}
               {activeTab === 'productos' && <ProductosView {...common} {...data} />}
               {activeTab === 'clientes' && <ClientesView {...common} clientes={data.clientes} regimenes={data.regimenes} usosCfdi={data.usosCfdi} />}

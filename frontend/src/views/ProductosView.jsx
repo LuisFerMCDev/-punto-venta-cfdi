@@ -173,7 +173,7 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                         {s <= 0 ? (
                           <Badge tone="danger">Agotado</Badge>
                         ) : s <= LOW_STOCK ? (
-                          <Badge tone="warning">{s} · bajo</Badge>
+                          <Badge tone="warning" dot>{s}, bajo</Badge>
                         ) : (
                           <span className="cell-main">{s}</span>
                         )}
@@ -262,7 +262,7 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
               <select className="input" value={form.unidad_medida_id} onChange={set('unidad_medida_id')} required>
                 <option value="">Seleccionar…</option>
                 {unidades.map((u) => (
-                  <option key={u.id_unidad} value={u.id_unidad}>{u.clave_sat} · {u.descripcion}</option>
+                  <option key={u.id_unidad} value={u.id_unidad}>{u.descripcion} ({u.clave_sat})</option>
                 ))}
               </select>
             </Field>
@@ -274,8 +274,8 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
             </Field>
             <Field label="IVA" hint="Alimentos básicos y medicinas llevan tasa 0%">
               <select className="input" value={form.tasa_iva} onChange={set('tasa_iva')}>
-                <option value="0.16">16% · tasa general</option>
-                <option value="0">0% · tasa cero</option>
+                <option value="0.16">16%, tasa general</option>
+                <option value="0">0%, alimentos y medicinas</option>
               </select>
             </Field>
             <Field
@@ -295,8 +295,8 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
             {editId && (
               <Field label="Estatus" className="span-2">
                 <select className="input" value={form.estatus} onChange={set('estatus')}>
-                  <option value="ACTIVO">Activo · disponible para venta</option>
-                  <option value="INACTIVO">Inactivo · oculto en el punto de venta</option>
+                  <option value="ACTIVO">Activo: se vende en caja</option>
+                  <option value="INACTIVO">Inactivo: oculto en caja</option>
                 </select>
               </Field>
             )}
@@ -307,7 +307,7 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
       <FormModal
         open={!!entrada}
         title="Registrar entrada de inventario"
-        subtitle={entrada ? `${entrada.producto.nombre} · existencia actual ${Number(entrada.producto.stock)}` : ''}
+        subtitle={entrada ? `${entrada.producto.nombre}. Existencia actual: ${Number(entrada.producto.stock)}` : ''}
         onClose={() => setEntrada(null)}
         onSubmit={saveEntrada}
         submitting={saving}

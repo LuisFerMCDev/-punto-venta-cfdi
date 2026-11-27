@@ -62,7 +62,7 @@ export default function XmlModal({ data, onClose }) {
     <Modal
       open
       size="lg"
-      title={`CFDI · Venta ${data.folio}`}
+      title={`Factura de la venta ${data.folio}`}
       subtitle="Comprobante Fiscal Digital por Internet versión 4.0 (timbrado simulado)"
       onClose={onClose}
       footer={

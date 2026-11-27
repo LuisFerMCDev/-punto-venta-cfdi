@@ -103,14 +103,14 @@ export default function CorteView({ empleados, user, notify, isAdmin }) {
       </div>
 
       <div className="print-only print-title">
-        <h2>Corte de caja · {periodo}</h2>
+        <h2>Corte de caja del {periodo}</h2>
         <p>Generado {fmtDate(new Date())} por {user.nombre}</p>
       </div>
 
       {data && (
         <>
           <div className="stats">
-            <Stat icon={CircleDollarSign} label="Total vendido" value={fmtMoney(t.total)} sub={`Subtotal ${fmtMoney(t.subtotal)} · IVA ${fmtMoney(t.iva)}`} tone="tone-1" />
+            <Stat icon={CircleDollarSign} label="Total vendido" value={fmtMoney(t.total)} sub={`${fmtMoney(t.subtotal)} más ${fmtMoney(t.iva)} de IVA`} tone="tone-1" />
             <Stat icon={Receipt} label="Ventas" value={t.ventas} sub={`Ticket promedio ${fmtMoney(t.ticket_promedio)}`} tone="tone-5" />
             <Stat
               icon={Banknote}
@@ -207,7 +207,7 @@ export default function CorteView({ empleados, user, notify, isAdmin }) {
                     <tbody>
                       {data.canceladas.map((c) => (
                         <tr key={c.id_venta}>
-                          <td className="mono">{c.folio}</td>
+                          <td><span className="folio">{c.folio}</span></td>
                           <td className="text-2">{c.motivo_cancelacion}</td>
                           <td>{c.cancelada_por || '—'}</td>
                           <td className="right num">{fmtMoney(c.total)}</td>

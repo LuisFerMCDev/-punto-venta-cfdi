@@ -27,7 +27,7 @@ export default function RfcField({ value, onChange, label = 'RFC', className = '
       <div id="rfc-help" className="rfc-help" aria-live="polite">
         {!a && (
           <span className="field-hint">
-            <Info size={13} /> 13 caracteres persona física · 12 persona moral · XAXX010101000 público en general
+            <Info size={13} /> 13 caracteres si es persona física, 12 si es moral. Para público en general usa XAXX010101000.
           </span>
         )}
 
@@ -60,7 +60,7 @@ export default function RfcField({ value, onChange, label = 'RFC', className = '
 
         {a?.valido && (
           <span className="field-hint ok">
-            <CheckCircle2 size={13} /> Formato válido · {a.nota || a.tipo}
+            <CheckCircle2 size={13} /> Formato válido: {(a.nota || a.tipo).replace('RFC genérico: ', '')}
           </span>
         )}
 

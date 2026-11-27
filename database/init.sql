@@ -64,6 +64,10 @@ CREATE TABLE Metodos_Pago (
 CREATE TABLE Clientes (
   id_cliente INT AUTO_INCREMENT PRIMARY KEY,
   nombre_razon_social VARCHAR(150) NOT NULL,
+  -- Persona física: nombre separado para validar las iniciales del RFC (NULL en personas morales)
+  nombre VARCHAR(60) NULL,
+  apellido_paterno VARCHAR(60) NULL,
+  apellido_materno VARCHAR(60) NULL,
   rfc VARCHAR(13) NOT NULL UNIQUE,
   regimen_fiscal_id INT NOT NULL,
   codigo_postal CHAR(5) NOT NULL,           -- DomicilioFiscalReceptor (CFDI 4.0)
@@ -231,6 +235,11 @@ CREATE TABLE Comprobantes_Fiscales (
   xml_timbrado LONGTEXT NOT NULL,
   estatus_fiscal VARCHAR(20) NOT NULL DEFAULT 'TIMBRADO',
   fecha_cancelacion DATETIME NULL,
+  -- Envío por correo del PDF y XML
+  estatus_envio VARCHAR(20) NULL,           -- ENVIADO | ERROR | NO_APLICA | SIN_CORREO
+  correo_enviado_a VARCHAR(100) NULL,
+  fecha_envio DATETIME NULL,
+  error_envio VARCHAR(255) NULL,
   CONSTRAINT fk_comp_venta FOREIGN KEY (venta_id) REFERENCES Ventas(id_venta),
   CONSTRAINT fk_comp_certificado FOREIGN KEY (certificado_id) REFERENCES Certificados_CSD(id_certificado),
   CONSTRAINT chk_comp_estatus CHECK (estatus_fiscal IN ('TIMBRADO', 'CANCELADO'))
@@ -308,10 +317,11 @@ INSERT INTO Empleados (nombre, usuario, password_hash, rol, estatus) VALUES
 ('Luis Cajero', 'cajero1', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'CAJERO', 'ACTIVO');
 
 -- RFC de ejemplo con dígito verificador correcto
-INSERT INTO Clientes (nombre_razon_social, rfc, regimen_fiscal_id, codigo_postal, uso_cfdi, email, estatus) VALUES
-('PÚBLICO EN GENERAL', 'XAXX010101000', 4, '64000', 'S01', NULL, 'ACTIVO'),
-('TECNOLOGÍA AVANZADA DEL NORTE SA DE CV', 'TAN200512AB4', 1, '64000', 'G03', 'facturacion@tanorte.mx', 'ACTIVO'),
-('MARÍA FERNANDA LÓPEZ PÉREZ', 'LOPM920415HD7', 3, '06600', 'G03', 'mflopez@correo.com', 'ACTIVO');
+INSERT INTO Clientes (nombre_razon_social, nombre, apellido_paterno, apellido_materno, rfc, regimen_fiscal_id, codigo_postal, uso_cfdi, email, estatus) VALUES
+('PÚBLICO EN GENERAL', NULL, NULL, NULL, 'XAXX010101000', 4, '64000', 'S01', NULL, 'ACTIVO'),
+('TECNOLOGÍA AVANZADA DEL NORTE SA DE CV', NULL, NULL, NULL, 'TAN200512AB4', 1, '64000', 'G03', 'facturacion@tanorte.mx', 'ACTIVO'),
+-- Iniciales LOPF: si el primer nombre es María o José se usa el segundo (Fernanda)
+('MARÍA FERNANDA LÓPEZ PÉREZ', 'MARÍA FERNANDA', 'LÓPEZ', 'PÉREZ', 'LOPF920415HD0', 3, '06600', 'G03', 'mflopez@correo.com', 'ACTIVO');
 
 -- El agua purificada (alimento) lleva IVA tasa 0%
 INSERT INTO Productos (clave_sat_id, categoria_id, unidad_medida_id, nombre, precio_venta, tasa_iva, stock, estatus) VALUES

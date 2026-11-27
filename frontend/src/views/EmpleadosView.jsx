@@ -173,8 +173,8 @@ export default function EmpleadosView({ empleados, user, notify, reload }) {
             </Field>
             <Field label="Rol" hint={isSelf ? 'No puedes cambiar tu propio rol' : null}>
               <select className="input" value={form.rol} onChange={set('rol')} disabled={isSelf}>
-                <option value="CAJERO">Cajero · vende y consulta</option>
-                <option value="ADMIN">Administrador · acceso total</option>
+                <option value="CAJERO">Cajero: vende y consulta</option>
+                <option value="ADMIN">Administrador: acceso completo</option>
               </select>
             </Field>
             <Field label="Estatus" hint={isSelf ? 'No puedes desactivar tu cuenta' : null}>

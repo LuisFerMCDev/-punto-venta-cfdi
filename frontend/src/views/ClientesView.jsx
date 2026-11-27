@@ -188,7 +188,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
               <select className="input" value={form.regimen_fiscal_id} onChange={set('regimen_fiscal_id')} required>
                 <option value="">Seleccionar…</option>
                 {regimenesValidos.map((r) => (
-                  <option key={r.id_regimen} value={r.id_regimen}>{r.clave_sat} · {r.descripcion}</option>
+                  <option key={r.id_regimen} value={r.id_regimen}>{r.clave_sat} {r.descripcion}</option>
                 ))}
               </select>
             </Field>
@@ -207,7 +207,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
             <Field label="Uso del CFDI">
               <select className="input" value={form.uso_cfdi} onChange={set('uso_cfdi')} required>
                 {usosValidos.map((u) => (
-                  <option key={u.clave_sat} value={u.clave_sat}>{u.clave_sat} · {u.descripcion}</option>
+                  <option key={u.clave_sat} value={u.clave_sat}>{u.clave_sat} {u.descripcion}</option>
                 ))}
               </select>
             </Field>

@@ -33,7 +33,7 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
     setBusy(v.id_venta);
     try {
       const cfdi = await apiRequest(`/ventas/${v.id_venta}/timbrar`, { method: 'POST' });
-      notify('success', `CFDI de ${v.folio} timbrado · UUID ${cfdi.uuid_folio_fiscal.slice(0, 8)}…`);
+      notify('success', `Factura de ${v.folio} timbrada. UUID ${cfdi.uuid_folio_fiscal}`);
       await reload();
     } catch (err) {
       notify('error', err.message);
@@ -116,7 +116,7 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
                   const cancelada = v.estatus === 'CANCELADA';
                   return (
                   <tr key={v.id_venta} style={cancelada ? { opacity: 0.62 } : undefined}>
-                    <td><span className="mono cell-main">{v.folio}</span></td>
+                    <td><span className="folio">{v.folio}</span></td>
                     <td>
                       <div>{fmtDate(v.fecha_hora)}</div>
                       <div className="cell-sub">por {v.empleado_nombre}</div>
@@ -131,7 +131,7 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
                     </td>
                     <td>
                       {cancelada ? (
-                        <span title={`${v.motivo_cancelacion || ''}${v.cancelada_por_nombre ? ' · ' + v.cancelada_por_nombre : ''}`}>
+                        <span title={`${v.motivo_cancelacion || ''}${v.cancelada_por_nombre ? ` (canceló ${v.cancelada_por_nombre})` : ''}`}>
                           <Badge tone="danger" dot>{v.uuid_folio_fiscal ? 'CFDI cancelado' : 'Venta cancelada'}</Badge>
                         </span>
                       ) : v.uuid_folio_fiscal ? (
@@ -177,7 +177,7 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
         title={cancelar ? `Cancelar venta ${cancelar.venta.folio}` : ''}
         subtitle={
           cancelar
-            ? `${fmtMoney(cancelar.venta.total)} · ${cancelar.venta.cliente_nombre}. Se regresará el stock${cancelar.venta.uuid_folio_fiscal ? ' y se cancelará el CFDI' : ''}. No se puede deshacer.`
+            ? `${fmtMoney(cancelar.venta.total)} de ${cancelar.venta.cliente_nombre}. Se regresará el stock${cancelar.venta.uuid_folio_fiscal ? ' y se cancelará el CFDI' : ''}. No se puede deshacer.`
             : ''
         }
         onClose={() => setCancelar(null)}

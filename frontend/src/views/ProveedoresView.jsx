@@ -243,7 +243,7 @@ export default function ProveedoresView({ proveedores, productos, notify, reload
               label="Precio de compra"
               hint={
                 productoSel && linkForm.precio_compra
-                  ? <>Venta {fmtMoney(productoSel.precio_venta)} · <Margen compra={linkForm.precio_compra} venta={productoSel.precio_venta} /></>
+                  ? <>Se vende en {fmtMoney(productoSel.precio_venta)}, <Margen compra={linkForm.precio_compra} venta={productoSel.precio_venta} /></>
                   : productoSel ? `Precio de venta: ${fmtMoney(productoSel.precio_venta)}` : null
               }
             >

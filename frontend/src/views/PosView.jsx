@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FileCode2, Minus, PackageSearch, Plus, Receipt, ShoppingBag, Trash2, X } from 'lucide-react';
+import { CheckCircle2, FileCode2, Minus, PackageSearch, Plus, X } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtMoney, includesText, toneFromId } from '../lib/format';
 import { Badge, EmptyState, Modal, SearchInput, Spinner } from '../components/ui';
 
+const fechaTicket = new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
 const LOW_STOCK = 5;
 
-export default function PosView({ productos, clientes, formasPago, metodosPago, categorias, notify, reload, onViewXml }) {
+export default function PosView({ productos, clientes, formasPago, metodosPago, categorias, notify, reload, onViewXml, user }) {
   const [search, setSearch] = useState('');
   const [categoria, setCategoria] = useState('all');
   const [cart, setCart] = useState([]);
@@ -17,6 +19,13 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
   const [submitting, setSubmitting] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const searchRef = useRef(null);
+  const [ahora, setAhora] = useState(() => new Date());
+
+  // Reloj del ticket
+  useEffect(() => {
+    const t = setInterval(() => setAhora(new Date()), 30000);
+    return () => clearInterval(t);
+  }, []);
 
   // Valores por defecto al cargar catálogos
   useEffect(() => {
@@ -135,8 +144,12 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
         ...sale,
         uuid,
         piezas,
-        cliente: cli ? `${cli.nombre_razon_social}` : '',
-        forma: formaSel ? `${formaSel.clave_sat} · ${formaSel.descripcion}` : '',
+        fecha: new Date(),
+        lineas: cart.map((i) => ({ id: i.id_producto, nombre: i.nombre, cantidad: i.cantidad, precio: Number(i.precio_venta) })),
+        cliente: cli ? cli.nombre_razon_social : '',
+        rfc: cli ? cli.rfc : '',
+        forma: formaSel ? formaSel.descripcion : '',
+        recibido: esEfectivo && recibido !== '' ? Number(recibido) : null,
         cambio: esEfectivo && recibido !== '' ? cambio : null
       });
       setCart([]);
@@ -154,6 +167,8 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
     setTimeout(() => searchRef.current?.focus(), 50);
   }
 
+  const metodoSel = metodosPago.find((m) => String(m.id_metodo_pago) === metodo);
+
   return (
     <>
       <div className="pos">
@@ -164,13 +179,13 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
               value={search}
               onChange={setSearch}
               onKeyDown={onSearchKey}
-              placeholder="Buscar producto o clave SAT… (Enter agrega el primero)"
+              placeholder="Busca por nombre o clave SAT y presiona Enter"
               shortcut="/"
               autoFocus
             />
             <div className="chips" role="tablist" aria-label="Filtrar por categoría">
               <button className={`chip ${categoria === 'all' ? 'on' : ''}`} onClick={() => setCategoria('all')}>
-                Todos · {activos.length}
+                Todos ({activos.length})
               </button>
               {categorias.map((c) => (
                 <button
@@ -189,7 +204,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
               <EmptyState
                 icon={PackageSearch}
                 title="Sin resultados"
-                text={search ? `No hay productos que coincidan con "${search}".` : 'No hay productos activos en esta categoría.'}
+                text={search ? `Ningún producto activo coincide con "${search}". Revisa la clave o búscalo por nombre.` : 'No hay productos activos en esta categoría.'}
               />
             </div>
           ) : (
@@ -207,16 +222,16 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                     disabled={disponible <= 0 && !qty}
                     title={`Agregar ${p.nombre}`}
                   >
-                    {qty > 0 && <span className="qty-bubble">{qty}</span>}
+                    {qty > 0 && <span className="qty-bubble" aria-label={`${qty} en el ticket`}>{qty}</span>}
                     <div className="p-top">
                       <Badge className={`badge-tone ${toneFromId(p.categoria_id)}`}>{p.nombre_categoria}</Badge>
-                      <span className="code-pill">{Number(p.tasa_iva) === 0 ? 'IVA 0%' : p.clave_sat_id}</span>
+                      {Number(p.tasa_iva) === 0 && <span className="muted">IVA 0%</span>}
                     </div>
                     <div className="p-name">{p.nombre}</div>
                     <div className="p-bottom">
                       <span className="p-price">{fmtMoney(p.precio_venta)}</span>
                       <span className={`p-stock ${stockClass}`}>
-                        {stock === 0 ? 'Agotado' : `${disponible} ${p.unidad_clave_sat === 'E48' ? 'disp.' : 'pzas'}`}
+                        {stock === 0 ? 'Agotado' : `Quedan ${disponible}`}
                       </span>
                     </div>
                   </button>
@@ -226,67 +241,81 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
           )}
         </div>
 
-        <aside className="card ticket" aria-label="Ticket de venta">
-          <div className="ticket-head">
-            <h3>
-              <ShoppingBag size={18} /> Ticket
-            </h3>
-            {cart.length > 0 ? (
-              <button className="btn btn-ghost btn-sm" onClick={() => setCart([])}>
-                <X size={14} /> Vaciar
-              </button>
-            ) : (
-              <span className="muted" style={{ fontSize: '0.8rem' }}>Nueva venta</span>
-            )}
-          </div>
-
-          <div className="ticket-body">
-            {cart.length === 0 ? (
-              <div className="ticket-empty">
-                <Receipt size={40} />
-                <div>Toca un producto o búscalo y presiona <kbd>Enter</kbd> para agregarlo.</div>
+        <aside className="pos-side" aria-label="Ticket de venta">
+          <div className="printer">
+            <div className="paper">
+              <div className="paper-head">
+                <strong>CAJA CFDI</strong>
+                <span className="paper-faint">{fechaTicket.format(ahora)}</span>
+                <br />
+                <span className="paper-faint">Atiende {user?.nombre}</span>
               </div>
-            ) : (
-              cart.map((i) => (
-                <div className="line" key={i.id_producto}>
-                  <div>
-                    <div className="line-name">{i.nombre}</div>
-                    <div className="line-unit">{fmtMoney(i.precio_venta)} c/u</div>
+              <hr className="paper-rule" />
+
+              <div className="ticket-lines" aria-live="polite">
+                {cart.length === 0 ? (
+                  <div className="ticket-empty">
+                    Ticket vacío.
+                    <br />
+                    Toca un producto o escribe su nombre y presiona <kbd>Enter</kbd>.
                   </div>
-                  <div className="line-total">{fmtMoney(i.precio_venta * i.cantidad)}</div>
-                  <div className="line-controls">
-                    <div className="stepper">
-                      <button onClick={() => setQty(i.id_producto, i.cantidad - 1)} aria-label="Quitar uno">
-                        <Minus size={14} />
-                      </button>
-                      <span>{i.cantidad}</span>
-                      <button
-                        onClick={() => setQty(i.id_producto, i.cantidad + 1)}
-                        disabled={i.cantidad >= Number(i.stock)}
-                        aria-label="Agregar uno"
-                      >
-                        <Plus size={14} />
-                      </button>
+                ) : (
+                  cart.map((i) => (
+                    <div className="line" key={i.id_producto}>
+                      <div className="line-name">{i.nombre}</div>
+                      <div className="line-calc">
+                        <div className="stepper">
+                          <button onClick={() => setQty(i.id_producto, i.cantidad - 1)} aria-label={`Quitar uno de ${i.nombre}`}>
+                            <Minus size={13} />
+                          </button>
+                          <span className="qty">{i.cantidad}</span>
+                          <button
+                            onClick={() => setQty(i.id_producto, i.cantidad + 1)}
+                            disabled={i.cantidad >= Number(i.stock)}
+                            aria-label={`Agregar uno de ${i.nombre}`}
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                        <span className="paper-faint">x {fmtMoney(i.precio_venta)}</span>
+                        <span>{fmtMoney(Number(i.precio_venta) * i.cantidad)}</span>
+                        <span className="stepper">
+                          <button className="remove" onClick={() => setQty(i.id_producto, 0)} aria-label={`Eliminar ${i.nombre} del ticket`}>
+                            <X size={13} />
+                          </button>
+                        </span>
+                      </div>
                     </div>
-                    <button className="icon-btn danger" onClick={() => setQty(i.id_producto, 0)} aria-label={`Eliminar ${i.nombre}`}>
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
+                  ))
+                )}
+              </div>
+
+              <hr className="paper-rule" />
+              <div className="paper-row">
+                <span>Subtotal, {piezas} {piezas === 1 ? 'artículo' : 'artículos'}</span>
+                <span>{fmtMoney(subtotal)}</span>
+              </div>
+              <div className="paper-row">
+                <span>IVA{exentos ? ' (16% y 0%)' : ' 16%'}</span>
+                <span>{fmtMoney(iva)}</span>
+              </div>
+              <div className="paper-row paper-total">
+                <span>Total</span>
+                <span>{fmtMoney(total)}</span>
+              </div>
+            </div>
           </div>
 
-          <div className="ticket-foot">
+          <div className="card counter">
             <div className="pay-grid">
               <label className="field full">
-                <span className="field-label">Cliente (receptor del CFDI)</span>
+                <span className="field-label">Cliente</span>
                 <select className="input" value={cliente} onChange={(e) => setCliente(e.target.value)}>
                   {clientes
                     .filter((c) => c.estatus === 'ACTIVO')
                     .map((c) => (
                       <option key={c.id_cliente} value={c.id_cliente}>
-                        {c.nombre_razon_social} · {c.rfc}
+                        {c.nombre_razon_social} ({c.rfc})
                       </option>
                     ))}
                 </select>
@@ -296,23 +325,23 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                 <select className="input" value={forma} onChange={(e) => changeForma(e.target.value)}>
                   {formasPago.map((f) => (
                     <option key={f.id_forma_pago} value={f.id_forma_pago}>
-                      {f.clave_sat} · {f.descripcion}
+                      {f.descripcion} ({f.clave_sat})
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                <span className="field-label">Método de pago</span>
-                <select className="input" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
+                <span className="field-label">Método</span>
+                <select className="input" value={metodo} onChange={(e) => setMetodo(e.target.value)} title={metodoSel?.descripcion}>
                   {metodosPago.map((m) => (
                     <option key={m.id_metodo_pago} value={m.id_metodo_pago}>
-                      {m.clave_sat} · {m.descripcion}
+                      {m.clave_sat}, {m.descripcion.toLowerCase()}
                     </option>
                   ))}
                 </select>
               </label>
               {esEfectivo && (
-                <label className="field full">
+                <label className={`field ${recibido !== '' && cart.length > 0 ? '' : 'full'}`}>
                   <span className="field-label">Efectivo recibido</span>
                   <div className="input-prefix">
                     <span>$</span>
@@ -329,29 +358,13 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                   </div>
                 </label>
               )}
+              {esEfectivo && recibido !== '' && cart.length > 0 && (
+                <div className={`change ${faltaEfectivo ? 'bad' : 'ok'}`} role="status">
+                  <span>{faltaEfectivo ? 'Faltan' : 'Cambio'}</span>
+                  <span>{fmtMoney(Math.abs(cambio))}</span>
+                </div>
+              )}
             </div>
-
-            <div className="totals">
-              <div className="row">
-                <span>Subtotal · {piezas} {piezas === 1 ? 'artículo' : 'artículos'}</span>
-                <span>{fmtMoney(subtotal)}</span>
-              </div>
-              <div className="row">
-                <span>IVA{exentos ? ' (16% y 0%)' : ' 16%'}</span>
-                <span>{fmtMoney(iva)}</span>
-              </div>
-              <div className="row grand">
-                <span>Total</span>
-                <span>{fmtMoney(total)}</span>
-              </div>
-            </div>
-
-            {esEfectivo && recibido !== '' && cart.length > 0 && (
-              <div className={`change ${faltaEfectivo ? 'bad' : 'ok'}`}>
-                <span>{faltaEfectivo ? 'Faltan' : 'Cambio'}</span>
-                <span>{fmtMoney(Math.abs(cambio))}</span>
-              </div>
-            )}
 
             <div className="checkout-actions">
               <button
@@ -366,25 +379,40 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                 className="btn btn-secondary btn-lg"
                 onClick={() => checkout(true)}
                 disabled={!cart.length || !!submitting || faltaEfectivo}
-                title="Cobrar y generar el XML del CFDI"
+                title="Cobrar y generar la factura (CFDI)"
               >
                 {submitting === 'timbrar' ? <Spinner size={18} /> : <FileCode2 size={18} />}
-                + CFDI
+                Cobrar y facturar
               </button>
             </div>
+            {cart.length > 0 && (
+              <button className="btn btn-ghost btn-sm" onClick={() => setCart([])} style={{ justifySelf: 'start' }}>
+                Vaciar ticket
+              </button>
+            )}
           </div>
         </aside>
       </div>
 
+      {cart.length > 0 && (
+        <button
+          className="btn btn-primary btn-lg mobile-cart-bar"
+          onClick={() => document.querySelector('.pos-side')?.scrollIntoView({ behavior: 'smooth' })}
+        >
+          <span>Ver ticket ({piezas})</span>
+          <span>{fmtMoney(total)}</span>
+        </button>
+      )}
+
       <Modal
         open={!!receipt}
-        title=""
+        title={receipt ? `Venta ${receipt.folio} cobrada` : ''}
         onClose={closeReceipt}
         footer={
           <>
             {receipt?.uuid && (
               <button className="btn btn-secondary" onClick={() => { onViewXml(receipt.id_venta, receipt.folio); closeReceipt(); }}>
-                <FileCode2 size={16} /> Ver XML
+                <FileCode2 size={16} /> Ver factura (XML)
               </button>
             )}
             <button className="btn btn-primary" onClick={closeReceipt}>
@@ -394,25 +422,55 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
         }
       >
         {receipt && (
-          <div className="receipt">
-            <div className="receipt-icon">
-              <CheckCircle2 size={30} />
-            </div>
-            <h3>Venta registrada</h3>
-            <div className="receipt-amount">{fmtMoney(receipt.total)}</div>
-            <dl className="receipt-rows">
-              <div><dt>Folio</dt><dd className="mono">{receipt.folio}</dd></div>
-              <div><dt>Cliente</dt><dd>{receipt.cliente}</dd></div>
-              <div><dt>Pago</dt><dd>{receipt.forma} · {receipt.metodo_pago}</dd></div>
-              <div><dt>Artículos</dt><dd>{receipt.piezas}</dd></div>
-              {receipt.cambio !== null && (
-                <div><dt>Cambio</dt><dd style={{ color: 'var(--success)' }}>{fmtMoney(receipt.cambio)}</dd></div>
-              )}
-              <div>
-                <dt>CFDI</dt>
-                <dd>{receipt.uuid ? <span className="mono">{receipt.uuid}</span> : <Badge tone="warning">Sin timbrar</Badge>}</dd>
+          <div className="receipt-wrap">
+            <div className="printer">
+              <div className="paper">
+                <div className="stamp" aria-label={receipt.uuid ? 'Pagado y facturado' : 'Pagado'}>
+                  PAGADO
+                  {receipt.uuid && <small>CFDI TIMBRADO</small>}
+                </div>
+                <div className="paper-head">
+                  <strong>CAJA CFDI</strong>
+                  <span className="paper-faint">{fechaTicket.format(receipt.fecha)}</span>
+                  <br />
+                  Folio <span className="folio">{receipt.folio}</span>
+                </div>
+                <hr className="paper-rule" />
+                {receipt.lineas.map((l) => (
+                  <div key={l.id} className="line">
+                    <div className="line-name">{l.nombre}</div>
+                    <div className="paper-row">
+                      <span className="paper-faint">{l.cantidad} x {fmtMoney(l.precio)}</span>
+                      <span>{fmtMoney(l.cantidad * l.precio)}</span>
+                    </div>
+                  </div>
+                ))}
+                <hr className="paper-rule" />
+                <div className="paper-row"><span>Subtotal</span><span>{fmtMoney(receipt.subtotal)}</span></div>
+                <div className="paper-row"><span>IVA</span><span>{fmtMoney(receipt.iva)}</span></div>
+                <div className="paper-row paper-total"><span>Total</span><span>{fmtMoney(receipt.total)}</span></div>
+                <hr className="paper-rule" />
+                <div className="paper-row"><span>{receipt.forma}</span><span>{receipt.metodo_pago}</span></div>
+                {receipt.recibido !== null && (
+                  <>
+                    <div className="paper-row"><span>Recibido</span><span>{fmtMoney(receipt.recibido)}</span></div>
+                    <div className="paper-row"><span>Cambio</span><span>{fmtMoney(receipt.cambio)}</span></div>
+                  </>
+                )}
+                <hr className="paper-rule" />
+                <div className="paper-faint">
+                  Cliente: {receipt.cliente}
+                  <br />
+                  RFC {receipt.rfc}
+                  {receipt.uuid && (
+                    <>
+                      <br />
+                      UUID {receipt.uuid}
+                    </>
+                  )}
+                </div>
               </div>
-            </dl>
+            </div>
           </div>
         )}
       </Modal>
