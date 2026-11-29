@@ -122,4 +122,4 @@ ${trasladosXml}
   };
 }
 
-module.exports = { generarComprobanteCFDI };
+module.exports = { generarComprobanteCFDI, RFC_PUBLICO_GENERAL };

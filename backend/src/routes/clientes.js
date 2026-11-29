@@ -1,12 +1,21 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
-const { analizarRFC, mensajeErrorRFC } = require('../utils/validators');
+const { validarNombres, validarNombreEstricto } = require('../middleware/validateNames');
+const { analizarRFC, mensajeErrorRFC, validarInicialesRFC } = require('../utils/validators');
+const { RFC_PUBLICO_GENERAL } = require('../utils/cfdiGenerator');
 const { asyncHandler, badRequest, notFound, conflict } = require('../utils/http');
 const v = require('../utils/validate');
 
 const router = express.Router();
 router.use(authenticateToken);
+
+const validarNombresCliente = validarNombres([
+  { field: 'nombre', label: 'El nombre', required: false, max: 60 },
+  { field: 'apellido_paterno', label: 'El apellido paterno', required: false, max: 60 },
+  { field: 'apellido_materno', label: 'El apellido materno', required: false, max: 60 },
+  { field: 'nombre_razon_social', label: 'El nombre o razón social', required: false, max: 150 }
+]);
 
 const SELECT_CLIENTES = `
   SELECT c.*, r.clave_sat AS regimen_clave_sat, r.descripcion AS regimen_descripcion,
@@ -16,20 +25,58 @@ const SELECT_CLIENTES = `
   JOIN Usos_CFDI u ON c.uso_cfdi = u.clave_sat`;
 
 // Valida y normaliza los datos del cliente, incluyendo las reglas cruzadas del SAT:
-// el régimen y el uso de CFDI deben corresponder al tipo de RFC (física / moral).
+// el régimen y el uso de CFDI deben corresponder al tipo de RFC (física / moral),
+// y las iniciales del RFC deben corresponder al nombre o razón social.
 async function validarCliente(body) {
-  const nombre = v.text(body.nombre_razon_social, 'El nombre o razón social', { max: 150 });
-
   const rfc = analizarRFC(body.rfc);
   if (!rfc.valido) throw badRequest(mensajeErrorRFC(rfc), rfc.errores);
   const generico = rfc.tipo === 'Genérico';
-  const fisica = rfc.tipo === 'Persona física' || generico;
+  const fisica = rfc.tipo === 'Persona física';
+  const fisicaOReg = fisica || generico;
+
+  let nombre = null;
+  let apellidoPaterno = null;
+  let apellidoMaterno = null;
+  let nombreRazonSocial;
+  let emailCliente;
+
+  if (fisica) {
+    nombre = validarNombreEstricto(body.nombre, 'El nombre', { required: true, max: 60 }).toUpperCase();
+    apellidoPaterno = validarNombreEstricto(body.apellido_paterno, 'El apellido paterno', { required: true, max: 60 }).toUpperCase();
+    apellidoMaterno = validarNombreEstricto(body.apellido_materno, 'El apellido materno', { required: true, max: 60 }).toUpperCase();
+    nombreRazonSocial = `${nombre} ${apellidoPaterno} ${apellidoMaterno}`;
+    if (nombreRazonSocial.length > 150) {
+      throw badRequest('El nombre completo no puede exceder 150 caracteres.');
+    }
+    const ini = validarInicialesRFC({
+      rfc: rfc.rfc,
+      tipo: rfc.tipo,
+      nombre,
+      apellido_paterno: apellidoPaterno,
+      apellido_materno: apellidoMaterno
+    });
+    if (!ini.valido) throw badRequest(ini.mensaje);
+    emailCliente = v.email(body.email, { required: true });
+  } else if (rfc.tipo === 'Persona moral') {
+    nombreRazonSocial = validarNombreEstricto(body.nombre_razon_social, 'La razón social', { required: true, max: 150 }).toUpperCase();
+    const ini = validarInicialesRFC({
+      rfc: rfc.rfc,
+      tipo: rfc.tipo,
+      nombre_razon_social: nombreRazonSocial
+    });
+    if (!ini.valido) throw badRequest(ini.mensaje);
+    emailCliente = v.email(body.email, { required: true });
+  } else {
+    nombreRazonSocial = validarNombreEstricto(body.nombre_razon_social, 'El nombre o razón social', { required: true, max: 150 }).toUpperCase();
+    // Público en general nunca guarda ni recibe correo
+    emailCliente = rfc.rfc === RFC_PUBLICO_GENERAL ? null : v.email(body.email, { required: false });
+  }
 
   const regimenId = v.id(body.regimen_fiscal_id, 'El régimen fiscal');
   const [[regimen]] = await pool.query('SELECT * FROM Regimenes_Fiscales WHERE id_regimen = ?', [regimenId]);
   if (!regimen) throw badRequest('El régimen fiscal seleccionado no existe en el catálogo SAT.');
 
-  const usoClave = v.text(body.uso_cfdi || (generico ? 'S01' : 'G03'), 'El uso de CFDI', { max: 4 });
+  const usoClave = v.text(body.uso_cfdi, 'El uso de CFDI', { max: 4 });
   const [[uso]] = await pool.query('SELECT * FROM Usos_CFDI WHERE clave_sat = ?', [usoClave]);
   if (!uso) throw badRequest(`El uso de CFDI "${usoClave}" no existe en el catálogo SAT.`);
 
@@ -37,24 +84,27 @@ async function validarCliente(body) {
     if (regimen.clave_sat !== '616') throw badRequest('Para el RFC genérico el régimen fiscal debe ser 616 (Sin obligaciones fiscales).');
     if (uso.clave_sat !== 'S01') throw badRequest('Para el RFC genérico el uso de CFDI debe ser S01 (Sin efectos fiscales).');
   } else {
-    if (fisica && !regimen.aplica_fisica) {
+    if (fisicaOReg && !regimen.aplica_fisica) {
       throw badRequest(`El régimen ${regimen.clave_sat} (${regimen.descripcion}) es solo para personas morales, y el RFC ${rfc.rfc} es de persona física.`);
     }
-    if (!fisica && !regimen.aplica_moral) {
+    if (!fisicaOReg && !regimen.aplica_moral) {
       throw badRequest(`El régimen ${regimen.clave_sat} (${regimen.descripcion}) es solo para personas físicas, y el RFC ${rfc.rfc} es de persona moral.`);
     }
-    if (fisica ? !uso.aplica_fisica : !uso.aplica_moral) {
-      throw badRequest(`El uso de CFDI ${uso.clave_sat} no aplica a ${fisica ? 'personas físicas' : 'personas morales'}.`);
+    if (fisicaOReg ? !uso.aplica_fisica : !uso.aplica_moral) {
+      throw badRequest(`El uso de CFDI ${uso.clave_sat} no aplica a ${fisicaOReg ? 'personas físicas' : 'personas morales'}.`);
     }
   }
 
   return {
-    nombre_razon_social: nombre.toUpperCase(),
+    nombre_razon_social: nombreRazonSocial,
+    nombre,
+    apellido_paterno: apellidoPaterno,
+    apellido_materno: apellidoMaterno,
     rfc: rfc.rfc,
     regimen_fiscal_id: regimenId,
     codigo_postal: v.codigoPostal(body.codigo_postal),
     uso_cfdi: uso.clave_sat,
-    email: v.email(body.email),
+    email: emailCliente,
     estatus: v.estatus(body.estatus)
   };
 }
@@ -66,7 +116,7 @@ router.get('/', asyncHandler(async (_req, res) => {
 }));
 
 // POST /api/clientes - cualquier empleado puede registrar clientes desde la caja
-router.post('/', asyncHandler(async (req, res) => {
+router.post('/', validarNombresCliente, asyncHandler(async (req, res) => {
   const data = await validarCliente(req.body || {});
   try {
     const [result] = await pool.query('INSERT INTO Clientes SET ?', [data]);
@@ -79,7 +129,7 @@ router.post('/', asyncHandler(async (req, res) => {
 }));
 
 // PUT /api/clientes/:id - solo administradores. Acepta cambios parciales.
-router.put('/:id', soloAdmin, asyncHandler(async (req, res) => {
+router.put('/:id', soloAdmin, validarNombresCliente, asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'El cliente');
   const [[actual]] = await pool.query('SELECT * FROM Clientes WHERE id_cliente = ?', [id]);
   if (!actual) throw notFound('El cliente no existe.');

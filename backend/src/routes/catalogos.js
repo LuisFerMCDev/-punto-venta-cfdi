@@ -1,11 +1,19 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
+const { validarNombres, validarNombreEstricto } = require('../middleware/validateNames');
 const { asyncHandler, badRequest, notFound, conflict } = require('../utils/http');
 const v = require('../utils/validate');
 
 const router = express.Router();
 router.use(authenticateToken);
+
+const validarNombreUnidad = validarNombres([
+  { field: 'descripcion', label: 'La descripción', required: true, max: 50 }
+]);
+const validarNombreCategoria = validarNombres([
+  { field: 'nombre_categoria', label: 'El nombre de la categoría', required: true, max: 100 }
+]);
 
 const lista = (sql) => asyncHandler(async (_req, res) => {
   const [rows] = await pool.query(sql);
@@ -38,13 +46,13 @@ function validarUnidad(body) {
   if (!/^[A-Z0-9]{2,3}$/.test(clave)) throw badRequest(`La clave de unidad "${clave}" debe tener 2 o 3 letras/números (ej. H87, KGM).`);
   return {
     clave_sat: clave,
-    descripcion: v.text(body.descripcion, 'La descripción', { max: 50 }),
+    descripcion: validarNombreEstricto(body.descripcion, 'La descripción', { required: true, max: 50 }),
     permite_fraccion: v.bool(body.permite_fraccion),
     estatus: v.estatus(body.estatus)
   };
 }
 
-router.post('/unidades', soloAdmin, asyncHandler(async (req, res) => {
+router.post('/unidades', soloAdmin, validarNombreUnidad, asyncHandler(async (req, res) => {
   const data = validarUnidad(req.body || {});
   try {
     const [r] = await pool.query('INSERT INTO Unidades_Medida SET ?', [data]);
@@ -56,7 +64,7 @@ router.post('/unidades', soloAdmin, asyncHandler(async (req, res) => {
   }
 }));
 
-router.put('/unidades/:id', soloAdmin, asyncHandler(async (req, res) => {
+router.put('/unidades/:id', soloAdmin, validarNombreUnidad, asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'La unidad');
   const [[actual]] = await pool.query('SELECT * FROM Unidades_Medida WHERE id_unidad = ?', [id]);
   if (!actual) throw notFound('La unidad no existe.');
@@ -82,12 +90,12 @@ router.put('/unidades/:id', soloAdmin, asyncHandler(async (req, res) => {
 // ---------- Categorías (solo administradores) ----------
 function validarCategoria(body) {
   return {
-    nombre_categoria: v.text(body.nombre_categoria, 'El nombre de la categoría', { max: 100 }),
-    descripcion: v.text(body.descripcion, 'La descripción', { required: false, max: 500 })
+    nombre_categoria: validarNombreEstricto(body.nombre_categoria, 'El nombre de la categoría', { required: true, max: 100 }),
+    descripcion: v.text(body.descripcion, 'La descripción', { required: true, max: 500 })
   };
 }
 
-router.post('/categorias', soloAdmin, asyncHandler(async (req, res) => {
+router.post('/categorias', soloAdmin, validarNombreCategoria, asyncHandler(async (req, res) => {
   const data = validarCategoria(req.body || {});
   try {
     const [r] = await pool.query('INSERT INTO Categorias SET ?', [data]);
@@ -99,7 +107,7 @@ router.post('/categorias', soloAdmin, asyncHandler(async (req, res) => {
   }
 }));
 
-router.put('/categorias/:id', soloAdmin, asyncHandler(async (req, res) => {
+router.put('/categorias/:id', soloAdmin, validarNombreCategoria, asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'La categoría');
   const [[actual]] = await pool.query('SELECT * FROM Categorias WHERE id_categoria = ?', [id]);
   if (!actual) throw notFound('La categoría no existe.');

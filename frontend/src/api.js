@@ -36,6 +36,14 @@ export async function apiRequest(path, options = {}) {
     return res.text();
   }
 
+  if (options.blob) {
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'No se pudo descargar el archivo.');
+    }
+    return res.blob();
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Error en la petición');

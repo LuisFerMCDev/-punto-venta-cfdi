@@ -1,6 +1,7 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
+const { validarNombres, validarNombreEstricto } = require('../middleware/validateNames');
 const { analizarRFC, mensajeErrorRFC } = require('../utils/validators');
 const { asyncHandler, badRequest, notFound, conflict } = require('../utils/http');
 const v = require('../utils/validate');
@@ -9,14 +10,18 @@ const router = express.Router();
 // Proveedores y precios de compra: información sensible, solo administradores
 router.use(authenticateToken, soloAdmin);
 
+const validarNombreProv = validarNombres([
+  { field: 'razon_social', label: 'La razón social', required: true, max: 150 }
+]);
+
 function validarProveedor(body) {
   const rfc = analizarRFC(body.rfc);
   if (!rfc.valido) throw badRequest(mensajeErrorRFC(rfc), rfc.errores);
   if (rfc.tipo === 'Genérico') throw badRequest('Un proveedor no puede usar un RFC genérico.');
   return {
-    razon_social: v.text(body.razon_social, 'La razón social', { max: 150 }).toUpperCase(),
+    razon_social: validarNombreEstricto(body.razon_social, 'La razón social', { required: true, max: 150 }).toUpperCase(),
     rfc: rfc.rfc,
-    telefono: v.telefono(body.telefono),
+    telefono: v.telefono(body.telefono, { required: true }),
     estatus: v.estatus(body.estatus)
   };
 }
@@ -34,7 +39,7 @@ router.get('/', asyncHandler(async (_req, res) => {
 }));
 
 // POST /api/proveedores
-router.post('/', asyncHandler(async (req, res) => {
+router.post('/', validarNombreProv, asyncHandler(async (req, res) => {
   const data = validarProveedor(req.body || {});
   try {
     const [result] = await pool.query('INSERT INTO Proveedores SET ?', [data]);
@@ -47,7 +52,7 @@ router.post('/', asyncHandler(async (req, res) => {
 }));
 
 // PUT /api/proveedores/:id - acepta cambios parciales
-router.put('/:id', asyncHandler(async (req, res) => {
+router.put('/:id', validarNombreProv, asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'El proveedor');
   const [[actual]] = await pool.query('SELECT * FROM Proveedores WHERE id_proveedor = ?', [id]);
   if (!actual) throw notFound('El proveedor no existe.');
@@ -68,7 +73,7 @@ router.post('/:id/productos', asyncHandler(async (req, res) => {
   const body = req.body || {};
   const productoId = v.id(body.producto_id, 'El producto');
   const precio = v.number(body.precio_compra, 'El precio de compra', { gt: 0, max: 9999999 });
-  const codigo = v.text(body.codigo_proveedor, 'El código del proveedor', { required: false, max: 50 });
+  const codigo = v.text(body.codigo_proveedor, 'El código del proveedor', { required: true, max: 50 });
 
   const [[prov]] = await pool.query('SELECT razon_social, estatus FROM Proveedores WHERE id_proveedor = ?', [proveedorId]);
   if (!prov) throw notFound('El proveedor no existe.');

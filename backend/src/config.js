@@ -10,7 +10,15 @@ const config = {
   timeZone: process.env.TZ_SUCURSAL || 'America/Mexico_City',
   utcOffset: process.env.UTC_OFFSET_SUCURSAL || '-06:00',
   jwtSecret: process.env.JWT_SECRET || null,
-  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((s) => s.trim())
+  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((s) => s.trim()),
+  smtp: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: process.env.SMTP_SECURE === 'true' || Number(process.env.SMTP_PORT) === 465,
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@cajacfdi.local'
+  }
 };
 
 // Fecha local de la sucursal en formato CFDI: AAAA-MM-DDThh:mm:ss

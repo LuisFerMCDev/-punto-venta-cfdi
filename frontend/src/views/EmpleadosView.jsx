@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { KeyRound, Pencil, Plus, Power, ShieldCheck, UserCog } from 'lucide-react';
 import { apiRequest } from '../api';
 import { initials, toneFromId } from '../lib/format';
-import { Badge, EmptyState, Field, FormModal, PageHeader, Spinner, StatusBadge } from '../components/ui';
+import { Badge, EmptyState, Field, FormModal, NameInput, PageHeader, Spinner, StatusBadge } from '../components/ui';
 
 const EMPTY = { nombre: '', usuario: '', password: '', rol: 'CAJERO', estatus: 'ACTIVO' };
 
@@ -144,8 +144,8 @@ export default function EmpleadosView({ empleados, user, notify, reload }) {
       >
         {form && (
           <>
-            <Field label="Nombre completo" className="span-2">
-              <input className="input" value={form.nombre} onChange={set('nombre')} required />
+            <Field label="Nombre completo" className="span-2" hint="Sin números ni caracteres especiales.">
+              <NameInput campo="El nombre del empleado" maxLength={150} value={form.nombre} onChange={set('nombre')} required />
             </Field>
             <Field label="Usuario" hint="3 a 50 caracteres, sin espacios">
               <input

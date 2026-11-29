@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FileCode2, Minus, PackageSearch, Plus, X } from 'lucide-react';
+import { CheckCircle2, Download, FileCode2, Minus, PackageSearch, Plus, X } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtMoney, includesText, toneFromId } from '../lib/format';
 import { Badge, EmptyState, Modal, SearchInput, Spinner } from '../components/ui';
@@ -8,7 +8,7 @@ const fechaTicket = new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: '2
 
 const LOW_STOCK = 5;
 
-export default function PosView({ productos, clientes, formasPago, metodosPago, categorias, notify, reload, onViewXml, user }) {
+export default function PosView({ productos, clientes, formasPago, metodosPago, categorias, notify, reload, user }) {
   const [search, setSearch] = useState('');
   const [categoria, setCategoria] = useState('all');
   const [cart, setCart] = useState([]);
@@ -130,11 +130,10 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
           formas_pago: [{ forma_pago_id: Number(forma), monto: total }]
         })
       });
-      let uuid = null;
+      let cfdiInfo = null;
       if (timbrar) {
         try {
-          const cfdi = await apiRequest(`/ventas/${sale.id_venta}/timbrar`, { method: 'POST' });
-          uuid = cfdi.uuid_folio_fiscal;
+          cfdiInfo = await apiRequest(`/ventas/${sale.id_venta}/timbrar`, { method: 'POST' });
         } catch (err) {
           notify('error', `La venta se registró, pero no se pudo timbrar: ${err.message}`);
         }
@@ -142,7 +141,9 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
       const cli = clientes.find((c) => String(c.id_cliente) === cliente);
       setReceipt({
         ...sale,
-        uuid,
+        uuid: cfdiInfo?.uuid_folio_fiscal || null,
+        envio: cfdiInfo?.estatus_envio || null,
+        correo: cfdiInfo?.correo_enviado_a || null,
         piezas,
         fecha: new Date(),
         lineas: cart.map((i) => ({ id: i.id_producto, nombre: i.nombre, cantidad: i.cantidad, precio: Number(i.precio_venta) })),
@@ -165,6 +166,21 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
   function closeReceipt() {
     setReceipt(null);
     setTimeout(() => searchRef.current?.focus(), 50);
+  }
+
+  async function descargarPdf() {
+    if (!receipt) return;
+    try {
+      const blob = await apiRequest(`/ventas/${receipt.id_venta}/pdf`, { blob: true });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CFDI_${receipt.folio}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      notify('error', err.message);
+    }
   }
 
   const metodoSel = metodosPago.find((m) => String(m.id_metodo_pago) === metodo);
@@ -411,8 +427,8 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
         footer={
           <>
             {receipt?.uuid && (
-              <button className="btn btn-secondary" onClick={() => { onViewXml(receipt.id_venta, receipt.folio); closeReceipt(); }}>
-                <FileCode2 size={16} /> Ver factura (XML)
+              <button className="btn btn-secondary" onClick={descargarPdf}>
+                <Download size={16} /> Descargar PDF
               </button>
             )}
             <button className="btn btn-primary" onClick={closeReceipt}>
@@ -466,6 +482,14 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                     <>
                       <br />
                       UUID {receipt.uuid}
+                      <br />
+                      {receipt.envio === 'ENVIADO'
+                        ? `PDF y XML enviados a ${receipt.correo}`
+                        : receipt.envio === 'NO_APLICA'
+                          ? 'Público en general: sin envío por correo'
+                          : receipt.envio === 'SIN_CORREO'
+                            ? 'Cliente sin correo registrado'
+                            : 'Correo no enviado; descarga el PDF'}
                     </>
                   )}
                 </div>

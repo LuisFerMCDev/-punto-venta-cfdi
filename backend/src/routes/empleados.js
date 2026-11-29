@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../config/db');
 const { authenticateToken, requireRole, registrarBitacora } = require('../middleware/auth');
+const { validarNombres } = require('../middleware/validateNames');
 const { handleError } = require('../utils/http');
 
 const router = express.Router();
@@ -12,6 +13,10 @@ const USUARIO_REGEX = /^[a-z0-9._-]{3,50}$/i;
 
 // Todo el módulo de empleados es exclusivo de administradores
 router.use(authenticateToken, requireRole('ADMIN'));
+
+const validarNombreEmp = validarNombres([
+  { field: 'nombre', label: 'El nombre del empleado', required: true, max: 150 }
+]);
 
 // GET /api/empleados - Listar empleados (sin password_hash)
 router.get('/', async (_req, res) => {
@@ -42,7 +47,7 @@ function validarEmpleado({ nombre, usuario, rol, estatus, password }, { password
 }
 
 // POST /api/empleados - Registrar empleado
-router.post('/', async (req, res) => {
+router.post('/', validarNombreEmp, async (req, res) => {
   try {
     const { nombre, usuario, password, rol, estatus } = req.body;
     const error = validarEmpleado(req.body, { passwordRequerido: true });
@@ -65,7 +70,7 @@ router.post('/', async (req, res) => {
 });
 
 // PUT /api/empleados/:id - Actualizar empleado (password opcional)
-router.put('/:id', async (req, res) => {
+router.put('/:id', validarNombreEmp, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { nombre, usuario, password, rol, estatus } = req.body;

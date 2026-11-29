@@ -116,7 +116,14 @@ describe('Permisos del cajero', () => {
     assert.equal((await call('GET', '/productos', { token: cajero })).status, 200);
     const r = await call('POST', '/clientes', {
       token: cajero,
-      body: { nombre_razon_social: 'Cliente de Caja', rfc: 'GODE561231GR8', regimen_fiscal_id: 3, codigo_postal: '06600' }
+      body: {
+        nombre_razon_social: 'COMERCIALIZADORA DEL VALLE SA DE CV',
+        rfc: 'CVA010101AB1',
+        regimen_fiscal_id: 1,
+        codigo_postal: '06600',
+        uso_cfdi: 'G03',
+        email: 'caja@ejemplo.com'
+      }
     });
     assert.equal(r.status, 201, JSON.stringify(r.data));
   });
@@ -141,6 +148,8 @@ describe('Productos', () => {
     ['precio cero', { precio_venta: 0 }],
     ['tasa de IVA inválida', { tasa_iva: 0.08 }],
     ['clave SAT fuera del catálogo', { clave_sat_id: '12345678' }],
+    ['clave SAT de 9 dígitos', { clave_sat_id: '123456789' }],
+    ['nombre con caracteres especiales', { nombre: '@@@@' }],
     ['estatus inválido', { estatus: 'LOQUESEA' }]
   ]) {
     test(`rechaza ${caso}`, async () => {
@@ -152,16 +161,28 @@ describe('Productos', () => {
 });
 
 describe('Clientes', () => {
-  const base = { nombre_razon_social: 'Prueba SA de CV', rfc: 'SAT970701NN3', regimen_fiscal_id: 1, codigo_postal: '64000' };
+  const base = {
+    nombre_razon_social: 'SERVICIOS ADMINISTRATIVOS TRIBUTARIOS SA DE CV',
+    rfc: 'SAT970701NN3',
+    regimen_fiscal_id: 1,
+    codigo_postal: '64000',
+    uso_cfdi: 'G03',
+    email: 'cliente@ejemplo.com'
+  };
 
   for (const [caso, cambio] of [
     ['correo inválido', { email: 'no-es-correo' }],
+    ['sin correo', { email: '' }],
     ['CP de 3 dígitos', { codigo_postal: '123' }],
     ['persona moral con régimen de física (612)', { regimen_fiscal_id: 3 }],
     ['uso de CFDI inexistente', { uso_cfdi: 'ZZZ' }],
     ['uso D01 en persona moral', { uso_cfdi: 'D01' }],
     ['RFC con fecha imposible', { rfc: 'SAT971301NN3' }],
-    ['sin nombre', { nombre_razon_social: '   ' }]
+    ['sin nombre', { nombre_razon_social: '   ' }],
+    ['nombre con números', { nombre_razon_social: 'EMPRESA 123 SA DE CV' }],
+    ['nombre con caracteres especiales', { nombre_razon_social: 'EMPRESA @ SA DE CV' }],
+    ['nombre con doble espacio', { nombre_razon_social: 'EMPRESA  SA DE CV' }],
+    ['iniciales que no corresponden', { nombre_razon_social: 'OTRA EMPRESA SA DE CV' }]
   ]) {
     test(`rechaza ${caso}`, async () => {
       const r = await call('POST', '/clientes', { token: admin, body: { ...base, ...cambio } });
@@ -170,13 +191,58 @@ describe('Clientes', () => {
     });
   }
 
+  test('registra persona física con nombre separado, correo e iniciales correctas', async () => {
+    const r = await call('POST', '/clientes', {
+      token: admin,
+      body: {
+        nombre: 'MARÍA FERNANDA',
+        apellido_paterno: 'LÓPEZ',
+        apellido_materno: 'PÉREZ',
+        rfc: 'LOPF920415HD1',
+        regimen_fiscal_id: 3,
+        codigo_postal: '06600',
+        uso_cfdi: 'G03',
+        email: 'mflopez2@correo.com'
+      }
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.equal(r.data.nombre_razon_social, 'MARÍA FERNANDA LÓPEZ PÉREZ');
+    assert.equal(r.data.nombre, 'MARÍA FERNANDA');
+  });
+
+  test('rechaza persona física con iniciales que no corresponden', async () => {
+    const r = await call('POST', '/clientes', {
+      token: admin,
+      body: {
+        nombre: 'MARÍA FERNANDA',
+        apellido_paterno: 'LÓPEZ',
+        apellido_materno: 'PÉREZ',
+        rfc: 'PERE920415HD1',
+        regimen_fiscal_id: 3,
+        codigo_postal: '06600',
+        uso_cfdi: 'G03',
+        email: 'mflopez3@correo.com'
+      }
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.data));
+  });
+
   test('RFC genérico exige régimen 616', async () => {
     const r = await call('POST', '/clientes', { token: admin, body: { ...base, rfc: 'XEXX010101000', regimen_fiscal_id: 1 } });
     assert.equal(r.status, 400);
   });
 
   test('RFC duplicado al editar responde 409 sin fuga de SQL', async () => {
-    const r = await call('PUT', '/clientes/3', { token: admin, body: { rfc: 'TAN200512AB4', regimen_fiscal_id: 1 } });
+    const r = await call('PUT', '/clientes/3', {
+      token: admin,
+      body: {
+        nombre_razon_social: 'TECNOLOGÍA AVANZADA DEL NORTE SA DE CV',
+        rfc: 'TAN200512AB4',
+        regimen_fiscal_id: 1,
+        uso_cfdi: 'G03',
+        email: 'duplicado@ejemplo.com'
+      }
+    });
     assert.equal(r.status, 409, JSON.stringify(r.data));
     assertSinFugaSQL(r);
   });
@@ -194,7 +260,10 @@ describe('Proveedores', () => {
   });
 
   test('asignar el mismo producto dos veces actualiza el precio (no duplica)', async () => {
-    const a = await call('POST', '/proveedores/1/productos', { token: admin, body: { producto_id: 1, precio_compra: 200 } });
+    const a = await call('POST', '/proveedores/1/productos', {
+      token: admin,
+      body: { producto_id: 1, precio_compra: 200, codigo_proveedor: 'LOG-M185' }
+    });
     assert.equal(a.status, 200, JSON.stringify(a.data));
     const lista = await call('GET', '/proveedores', { token: admin });
     const prov = lista.data.find((p) => p.id_proveedor === 1);
@@ -203,8 +272,16 @@ describe('Proveedores', () => {
     assert.equal(Number(vinculos[0].precio_compra), 200);
   });
 
+  test('rechaza código de proveedor vacío al asignar producto', async () => {
+    const r = await call('POST', '/proveedores/1/productos', { token: admin, body: { producto_id: 1, precio_compra: 10 } });
+    assert.equal(r.status, 400, JSON.stringify(r.data));
+  });
+
   test('proveedor inexistente responde 404', async () => {
-    assert.equal((await call('POST', '/proveedores/999/productos', { token: admin, body: { producto_id: 1, precio_compra: 10 } })).status, 404);
+    assert.equal((await call('POST', '/proveedores/999/productos', {
+      token: admin,
+      body: { producto_id: 1, precio_compra: 10, codigo_proveedor: 'TEST-999' }
+    })).status, 404);
   });
 });
 
@@ -277,10 +354,18 @@ describe('CFDI', () => {
   });
 
   test('público en general: S01, régimen 616, CP de expedición e InformacionGlobal', async () => {
-    await call('POST', `/ventas/${ventaPublico.id_venta}/timbrar`, { token: cajero });
+    const timbre = await call('POST', `/ventas/${ventaPublico.id_venta}/timbrar`, { token: cajero });
+    assert.equal(timbre.status, 201, JSON.stringify(timbre.data));
+    assert.equal(timbre.data.estatus_envio, 'NO_APLICA');
+    assert.equal(timbre.data.correo_enviado_a, null);
     const xml = (await call('GET', `/ventas/${ventaPublico.id_venta}/xml`, { token: cajero })).data;
     assert.match(xml, /<cfdi:Receptor Rfc="XAXX010101000" Nombre="PUBLICO EN GENERAL" DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="616" UsoCFDI="S01"\/>/);
     assert.match(xml, /<cfdi:InformacionGlobal Periodicidad="01" Meses="\d{2}" Año="\d{4}"\/>/);
+  });
+
+  test('a público en general no se le puede reenviar correo', async () => {
+    const r = await call('POST', `/ventas/${ventaPublico.id_venta}/enviar-correo`, { token: cajero });
+    assert.equal(r.status, 400, JSON.stringify(r.data));
   });
 
   test('la fecha del CFDI está en hora local (no UTC)', async () => {
@@ -291,7 +376,19 @@ describe('CFDI', () => {
   });
 
   test('cliente con CP y uso propios; la suma del IVA por concepto cuadra con el total', async () => {
-    await call('POST', `/ventas/${ventaCliente.id_venta}/timbrar`, { token: cajero });
+    const timbre = await call('POST', `/ventas/${ventaCliente.id_venta}/timbrar`, { token: cajero });
+    assert.equal(timbre.status, 201, JSON.stringify(timbre.data));
+    assert.equal(timbre.data.correo_enviado_a, 'mflopez@correo.com');
+    if (process.env.MAILPIT_API) {
+      // Con el buzón de prueba conectado, el envío debe completarse con PDF y XML adjuntos
+      assert.equal(timbre.data.estatus_envio, 'ENVIADO', JSON.stringify(timbre.data));
+      const buzon = await (await fetch(`${process.env.MAILPIT_API}/search?query=${encodeURIComponent(ventaCliente.folio)}`)).json();
+      const correo = buzon.messages.find((m) => m.To.some((t) => t.Address === 'mflopez@correo.com'));
+      assert.ok(correo, 'no llegó el correo al buzón de prueba');
+      assert.equal(correo.Attachments, 2, 'el correo debe traer PDF y XML');
+    } else {
+      assert.notEqual(timbre.data.estatus_envio, 'NO_APLICA');
+    }
     const xml = (await call('GET', `/ventas/${ventaCliente.id_venta}/xml`, { token: cajero })).data;
     assert.match(xml, /DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="612" UsoCFDI="G03"/);
     assert.match(xml, /TasaOCuota="0.000000"/);
@@ -299,6 +396,16 @@ describe('CFDI', () => {
     const total = Number(xml.match(/TotalImpuestosTrasladados="([\d.]+)"/)[1]);
     assert.equal(Math.round(conceptos.reduce((a, b) => a + b, 0) * 100) / 100, total);
     assert.equal(total, ventaCliente.iva);
+  });
+
+  test('descarga el PDF del CFDI timbrado', async () => {
+    const res = await fetch(`${API}/ventas/${ventaCliente.id_venta}/pdf`, {
+      headers: { Authorization: `Bearer ${cajero}` }
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /application\/pdf/);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    assert.equal(String.fromCharCode(...bytes.slice(0, 4)), '%PDF');
   });
 
   test('timbrar dos veces devuelve el mismo UUID', async () => {
@@ -347,15 +454,24 @@ describe('Entradas de inventario', () => {
   });
 
   test('rechaza fracciones en piezas y cantidades no positivas', async () => {
-    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: 2.5 } })).status, 400);
-    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: -1 } })).status, 400);
+    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: 2.5, nota: 'Prueba' } })).status, 400);
+    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: -1, nota: 'Prueba' } })).status, 400);
+  });
+
+  test('la nota de la entrada es obligatoria', async () => {
+    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: 1 } })).status, 400);
   });
 });
 
 describe('Catálogos', () => {
   test('categorías duplicadas responden 409', async () => {
-    const r = await call('POST', '/catalogos/categorias', { token: admin, body: { nombre_categoria: 'Papelería' } });
+    const r = await call('POST', '/catalogos/categorias', { token: admin, body: { nombre_categoria: 'Papelería', descripcion: 'Artículos de oficina' } });
     assert.equal(r.status, 409);
+  });
+
+  test('categoría sin descripción responde 400', async () => {
+    const r = await call('POST', '/catalogos/categorias', { token: admin, body: { nombre_categoria: 'Nueva categoría' } });
+    assert.equal(r.status, 400);
   });
 
   test('alta y edición de unidad de medida', async () => {

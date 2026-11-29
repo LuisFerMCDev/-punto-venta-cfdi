@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Ban, CircleDollarSign, FileCheck2, FileClock, FileCode2, Receipt, ReceiptText, Stamp } from 'lucide-react';
+import { Ban, CircleDollarSign, Download, FileCheck2, FileClock, Mail, Receipt, ReceiptText, Stamp } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtDate, fmtMoney, includesText } from '../lib/format';
 import { Badge, EmptyState, Field, FormModal, PageHeader, SearchInput, Spinner, Stat } from '../components/ui';
 
-export default function VentasView({ ventas: todas, notify, reload, onViewXml, goPos, isAdmin }) {
+export default function VentasView({ ventas: todas, notify, reload, goPos, isAdmin }) {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(null);
+  const [enviando, setEnviando] = useState(null);
   const [cancelar, setCancelar] = useState(null); // { venta, motivo }
   const [saving, setSaving] = useState(false);
 
@@ -33,13 +34,58 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
     setBusy(v.id_venta);
     try {
       const cfdi = await apiRequest(`/ventas/${v.id_venta}/timbrar`, { method: 'POST' });
-      notify('success', `Factura de ${v.folio} timbrada. UUID ${cfdi.uuid_folio_fiscal}`);
+      const envio =
+        cfdi.estatus_envio === 'ENVIADO'
+          ? ` PDF y XML enviados a ${cfdi.correo_enviado_a}.`
+          : cfdi.estatus_envio === 'NO_APLICA'
+            ? ' Público en general: no se envía correo.'
+            : '';
+      notify('success', `Factura de ${v.folio} timbrada. UUID ${cfdi.uuid_folio_fiscal}.${envio}`);
       await reload();
     } catch (err) {
       notify('error', err.message);
     } finally {
       setBusy(null);
     }
+  }
+
+  // Descarga PDF o XML. El XML ya no se muestra en pantalla: solo se descarga o se envía por correo.
+  async function descargar(v, tipo) {
+    setBusy(`${tipo}-${v.id_venta}`);
+    try {
+      const blob = await apiRequest(`/ventas/${v.id_venta}/${tipo}`, { blob: true });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CFDI_${v.folio}.${tipo}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function enviarCorreo(v) {
+    setEnviando(v.id_venta);
+    try {
+      const r = await apiRequest(`/ventas/${v.id_venta}/enviar-correo`, { method: 'POST' });
+      notify('success', r.mensaje || 'Factura enviada por correo.');
+      await reload();
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setEnviando(null);
+    }
+  }
+
+  function textoEnvio(v) {
+    if (v.estatus_envio === 'ENVIADO') return `Correo enviado a ${v.correo_enviado_a}`;
+    if (v.estatus_envio === 'NO_APLICA') return 'Público general: sin correo';
+    if (v.estatus_envio === 'SIN_CORREO') return 'Cliente sin correo registrado';
+    if (v.estatus_envio === 'ERROR') return 'Correo no enviado';
+    return null;
   }
 
   async function confirmarCancelacion(e) {
@@ -135,7 +181,10 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
                           <Badge tone="danger" dot>{v.uuid_folio_fiscal ? 'CFDI cancelado' : 'Venta cancelada'}</Badge>
                         </span>
                       ) : v.uuid_folio_fiscal ? (
-                        <Badge tone="success" dot>Timbrado</Badge>
+                        <>
+                          <Badge tone="success" dot>Timbrado</Badge>
+                          {textoEnvio(v) && <div className="cell-sub">{textoEnvio(v)}</div>}
+                        </>
                       ) : (
                         <Badge tone="warning" dot>Pendiente</Badge>
                       )}
@@ -143,9 +192,29 @@ export default function VentasView({ ventas: todas, notify, reload, onViewXml, g
                     <td>
                       <div className="row-actions">
                         {v.uuid_folio_fiscal ? (
-                          <button className="btn btn-secondary btn-sm" onClick={() => onViewXml(v.id_venta, v.folio)}>
-                            <FileCode2 size={14} /> Ver XML
-                          </button>
+                          <>
+                            {['pdf', 'xml'].map((tipo) => (
+                              <button
+                                key={tipo}
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => descargar(v, tipo)}
+                                disabled={busy === `${tipo}-${v.id_venta}`}
+                                title={`Descargar ${tipo.toUpperCase()}`}
+                              >
+                                {busy === `${tipo}-${v.id_venta}` ? <Spinner size={14} /> : <Download size={14} />} {tipo.toUpperCase()}
+                              </button>
+                            ))}
+                            {v.cliente_rfc !== 'XAXX010101000' && !cancelada && (
+                              <button
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => enviarCorreo(v)}
+                                disabled={enviando === v.id_venta}
+                                title="Enviar o reenviar PDF y XML al cliente"
+                              >
+                                {enviando === v.id_venta ? <Spinner size={14} /> : <Mail size={14} />} Correo
+                              </button>
+                            )}
+                          </>
                         ) : !cancelada ? (
                           <button className="btn btn-primary btn-sm" onClick={() => timbrar(v)} disabled={busy === v.id_venta}>
                             {busy === v.id_venta ? <Spinner size={14} /> : <Stamp size={14} />} Timbrar

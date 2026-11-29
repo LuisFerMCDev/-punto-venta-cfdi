@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Store } from 'lucide-react';
 import { apiRequest } from '../api';
+import { onInputLimpiarValidez, onInvalidEspanol } from '../lib/formValidation';
 import { Field, Spinner } from '../components/ui';
 
 const DEMOS = [
@@ -56,7 +57,7 @@ export default function Login({ onLogin }) {
             </div>
             <hr className="paper-rule" />
 
-            <form onSubmit={submit}>
+            <form onSubmit={submit} onInvalidCapture={onInvalidEspanol} onInputCapture={onInputLimpiarValidez} onChangeCapture={onInputLimpiarValidez}>
               {error && (
                 <div className="alert alert-error" role="alert">
                   <AlertTriangle size={16} />

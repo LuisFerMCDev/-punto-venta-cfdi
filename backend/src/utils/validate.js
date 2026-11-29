@@ -49,14 +49,14 @@ function estatus(value, campo = 'El estatus') {
   return value;
 }
 
-function email(value) {
-  const s = text(value, 'El correo', { required: false, max: 100 });
+function email(value, { required = false } = {}) {
+  const s = text(value, 'El correo electrónico', { required, max: 100 });
   if (s && !EMAIL_REGEX.test(s)) throw badRequest(`El correo "${s}" no tiene un formato válido (ej. nombre@dominio.com).`);
   return s ? s.toLowerCase() : null;
 }
 
-function telefono(value) {
-  const s = text(value, 'El teléfono', { required: false, max: 20 });
+function telefono(value, { required = false } = {}) {
+  const s = text(value, 'El teléfono', { required, max: 20 });
   if (!s) return null;
   const digits = s.replace(/[\s()+-]/g, '');
   if (!/^\d{10}$/.test(digits)) throw badRequest(`El teléfono debe tener 10 dígitos (se recibió "${s}").`);

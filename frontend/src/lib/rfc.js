@@ -99,3 +99,113 @@ function mensajeErrorRFC(analisis) {
   return `RFC "${analisis.rfc}" inválido: ${analisis.errores.join(' ')}`;
 }
 
+const IGNORAR_FISICA = new Set([
+  'DA', 'DAS', 'DE', 'DEL', 'DER', 'DI', 'DIE', 'DD', 'EL', 'LA', 'LOS', 'LAS',
+  'LE', 'LES', 'MAC', 'MC', 'VAN', 'VON', 'Y'
+]);
+
+const IGNORAR_MORAL = new Set([
+  'EL', 'LA', 'LOS', 'LAS', 'DE', 'DEL', 'Y', 'E', 'EN', 'CON', 'PARA', 'POR', 'AL',
+  'S', 'A', 'C', 'V', 'SA', 'CV', 'SC', 'RL', 'SAPI', 'SAB', 'AC', 'SPR', 'SAS',
+  'CIA', 'COMPANIA', 'SOCIEDAD', 'ANONIMA', 'CAPITAL', 'VARIABLE', 'RESPONSABILIDAD', 'LIMITADA'
+]);
+
+const PALABRAS_INCONVENIENTES = new Set([
+  'BUEI', 'BUEY', 'CACA', 'CACO', 'CAGA', 'CAGO', 'CAKA', 'CAKO', 'COGE', 'COGI',
+  'COJA', 'COJE', 'COJI', 'COJO', 'COLA', 'CULO', 'FALO', 'FETO', 'GETA', 'GUEI',
+  'GUEY', 'JETA', 'JOTO', 'KACA', 'KACO', 'KAGA', 'KAGO', 'KAKA', 'KAKO', 'KOGE',
+  'KOGI', 'KOJA', 'KOJE', 'KOJI', 'KOJO', 'KOLA', 'KULO', 'LILO', 'LOCA', 'LOCO',
+  'LOKA', 'LOKO', 'MAME', 'MAMO', 'MEAR', 'MEAS', 'MEON', 'MIAR', 'MION', 'MOCO',
+  'MOKO', 'MULA', 'MULO', 'NACA', 'NACO', 'PEDA', 'PEDO', 'PENE', 'PIPI', 'PITO',
+  'POPO', 'PUTA', 'PUTO', 'QULO', 'RATA', 'ROBA', 'ROBE', 'ROBO', 'RUIN', 'SENO',
+  'TETA', 'VACA', 'VAGA', 'VAGO', 'VAKA', 'VUEI', 'VUEY', 'WUEI', 'WUEY'
+]);
+
+function quitarAcentos(str) {
+  return String(str || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[ÁÀÂÄ]/g, 'A')
+    .replace(/[ÉÈÊË]/g, 'E')
+    .replace(/[ÍÌÎÏ]/g, 'I')
+    .replace(/[ÓÒÔÖ]/g, 'O')
+    .replace(/[ÚÙÛÜ]/g, 'U');
+}
+
+function palabrasSignificativas(str, ignorar) {
+  const todas = quitarAcentos(str).split(/\s+/).filter(Boolean);
+  const filtradas = todas.filter((w) => !ignorar.has(w));
+  return filtradas.length ? filtradas : todas;
+}
+
+export function inicialesPersonaFisica(nombre, apellidoPaterno, apellidoMaterno) {
+  const nomWords = palabrasSignificativas(nombre, IGNORAR_FISICA);
+  const patWords = palabrasSignificativas(apellidoPaterno, IGNORAR_FISICA);
+  const matWords = palabrasSignificativas(apellidoMaterno, IGNORAR_FISICA);
+  if (!nomWords.length || !patWords.length) return [];
+
+  const nombreUsado =
+    nomWords.length > 1 && ['MARIA', 'MA', 'JOSE', 'J'].includes(nomWords[0])
+      ? nomWords[1]
+      : nomWords[0];
+  const pat = patWords[0];
+  const mat = matWords[0] || '';
+
+  let base;
+  if (!mat) {
+    base = pat.slice(0, 2).padEnd(2, 'X') + nombreUsado.slice(0, 2).padEnd(2, 'X');
+  } else if (pat.length <= 2) {
+    base = pat[0] + mat[0] + nombreUsado.slice(0, 2).padEnd(2, 'X');
+  } else {
+    const vocal = [...pat.slice(1)].find((c) => 'AEIOU'.includes(c)) || 'X';
+    base = pat[0] + vocal + mat[0] + nombreUsado[0];
+  }
+
+  const opciones = [base];
+  if (PALABRAS_INCONVENIENTES.has(base)) opciones.push(`${base.slice(0, 3)}X`);
+  return opciones;
+}
+
+export function inicialesPersonaMoral(razonSocial) {
+  const words = palabrasSignificativas(razonSocial, IGNORAR_MORAL);
+  if (!words.length) return [];
+  if (words.length >= 3) return [words[0][0] + words[1][0] + words[2][0]];
+  if (words.length === 2) return [words[0][0] + words[1].slice(0, 2).padEnd(2, 'X')];
+  return [words[0].slice(0, 3).padEnd(3, 'X')];
+}
+
+export function validarInicialesRFC({ rfc, tipo, nombre, apellido_paterno, apellido_materno, nombre_razon_social }) {
+  if (tipo === 'Genérico') return { valido: true };
+  if (tipo === 'Persona física') {
+    if (!nombre || !apellido_paterno || !apellido_materno) return { valido: true, pendiente: true };
+    const esperadas = inicialesPersonaFisica(nombre, apellido_paterno, apellido_materno);
+    const actual = rfc.slice(0, 4);
+    if (!esperadas.length || !esperadas.includes(actual)) {
+      return {
+        valido: false,
+        actual,
+        esperadas,
+        mensaje: `Las iniciales "${actual}" no corresponden al nombre (debería iniciar con ${esperadas.join(' o ')}).`
+      };
+    }
+    return { valido: true, actual, esperadas };
+  }
+  if (tipo === 'Persona moral') {
+    if (!nombre_razon_social) return { valido: true, pendiente: true };
+    const esperadas = inicialesPersonaMoral(nombre_razon_social);
+    const actual = rfc.slice(0, 3);
+    if (!esperadas.length || !esperadas.includes(actual)) {
+      return {
+        valido: false,
+        actual,
+        esperadas,
+        mensaje: `Las iniciales "${actual}" no corresponden a la razón social (debería iniciar con ${esperadas[0] || ''}).`
+      };
+    }
+    return { valido: true, actual, esperadas };
+  }
+  return { valido: true };
+}
+
+export { mensajeErrorRFC };
+

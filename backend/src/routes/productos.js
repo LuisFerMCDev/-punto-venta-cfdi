@@ -1,11 +1,16 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
+const { validarNombres, validarNombreProducto } = require('../middleware/validateNames');
 const { asyncHandler, badRequest, notFound } = require('../utils/http');
 const v = require('../utils/validate');
 
 const router = express.Router();
 router.use(authenticateToken);
+
+const validarNombreProd = validarNombres([
+  { field: 'nombre', label: 'El nombre del producto', type: 'producto', required: true, max: 150 }
+]);
 
 const TASAS_IVA = [0, 0.16];
 
@@ -17,9 +22,9 @@ function validarCantidadUnidad(cantidad, unidad, campo) {
 }
 
 async function validarProducto(body) {
-  const nombre = v.text(body.nombre, 'El nombre del producto', { max: 150 });
-  const clave = v.text(body.clave_sat_id, 'La clave SAT', { max: 20 });
-  if (!/^\d{8}$/.test(clave)) throw badRequest(`La clave SAT "${clave}" debe tener 8 dígitos.`);
+  const nombre = validarNombreProducto(body.nombre, 'El nombre del producto', { required: true, max: 150 });
+  const clave = v.text(body.clave_sat_id, 'La clave SAT', { min: 8, max: 8 });
+  if (!/^\d{8}$/.test(clave)) throw badRequest(`La clave SAT "${clave}" debe tener exactamente 8 dígitos.`);
 
   const [[claveSat]] = await pool.query('SELECT clave_sat FROM Claves_Productos_SAT WHERE clave_sat = ?', [clave]);
   if (!claveSat) throw badRequest(`La clave ${clave} no existe en el catálogo de claves de productos SAT (c_ClaveProdServ).`);
@@ -80,7 +85,7 @@ router.get('/entradas', soloAdmin, asyncHandler(async (_req, res) => {
 }));
 
 // POST /api/productos
-router.post('/', soloAdmin, asyncHandler(async (req, res) => {
+router.post('/', soloAdmin, validarNombreProd, asyncHandler(async (req, res) => {
   const data = await validarProducto(req.body || {});
   const [result] = await pool.query('INSERT INTO Productos SET ?', [data]);
   await registrarBitacora(req.user.id_empleado, `Registró producto "${data.nombre}" (#${result.insertId})`, 'PRODUCTOS');
@@ -88,7 +93,7 @@ router.post('/', soloAdmin, asyncHandler(async (req, res) => {
 }));
 
 // PUT /api/productos/:id - acepta cambios parciales (lo no enviado conserva su valor)
-router.put('/:id', soloAdmin, asyncHandler(async (req, res) => {
+router.put('/:id', soloAdmin, validarNombreProd, asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'El producto');
   const [[actual]] = await pool.query('SELECT * FROM Productos WHERE id_producto = ?', [id]);
   if (!actual) throw notFound('El producto no existe.');
@@ -117,7 +122,7 @@ router.post('/:id/entradas', soloAdmin, asyncHandler(async (req, res) => {
   const costo = body.costo_unitario === undefined || body.costo_unitario === null || body.costo_unitario === ''
     ? null
     : v.number(body.costo_unitario, 'El costo unitario', { gt: 0, max: 9999999 });
-  const nota = v.text(body.nota, 'La nota', { required: false, max: 255 });
+  const nota = v.text(body.nota, 'La nota', { required: true, max: 255 });
 
   const conn = await pool.getConnection();
   try {

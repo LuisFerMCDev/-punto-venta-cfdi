@@ -27,7 +27,8 @@ import CatalogosView from './views/CatalogosView';
 import EmpleadosView from './views/EmpleadosView';
 import BitacoraView from './views/BitacoraView';
 import CorteView from './views/CorteView';
-import XmlModal from './views/XmlModal';
+// Visor de XML desactivado: la factura se entrega en PDF/XML por correo y se descarga en PDF.
+// import XmlModal from './views/XmlModal';
 
 const NAV = [
   {
@@ -101,7 +102,7 @@ export default function App() {
   const [data, setData] = useState(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState([]);
-  const [xml, setXml] = useState(null);
+  // const [xml, setXml] = useState(null); // visor de XML desactivado
   const [theme, setTheme] = useState(currentTheme);
   const mainRef = useRef(null);
 
@@ -190,6 +191,7 @@ export default function App() {
     setTheme(next);
   }
 
+  /*
   async function viewXml(idVenta, folio) {
     try {
       const text = await apiRequest(`/ventas/${idVenta}/xml`, { raw: true });
@@ -198,6 +200,7 @@ export default function App() {
       notify('error', err.message);
     }
   }
+  */
 
   function handleLogin(res) {
     reiniciarAvisoSesion();
@@ -283,8 +286,8 @@ export default function App() {
             </div>
           ) : (
             <>
-              {activeTab === 'pos' && <PosView {...common} {...data} onViewXml={viewXml} user={user} />}
-              {activeTab === 'ventas' && <VentasView {...common} ventas={data.ventas} onViewXml={viewXml} goPos={() => go('pos')} />}
+              {activeTab === 'pos' && <PosView {...common} {...data} user={user} />}
+              {activeTab === 'ventas' && <VentasView {...common} ventas={data.ventas} goPos={() => go('pos')} />}
               {activeTab === 'productos' && <ProductosView {...common} {...data} />}
               {activeTab === 'clientes' && <ClientesView {...common} clientes={data.clientes} regimenes={data.regimenes} usosCfdi={data.usosCfdi} />}
               {activeTab === 'proveedores' && <ProveedoresView {...common} proveedores={data.proveedores} productos={data.productos} />}
@@ -297,7 +300,8 @@ export default function App() {
         </div>
       </main>
 
-      {xml && <XmlModal data={xml} onClose={() => setXml(null)} />}
+      {/* Visor de XML desactivado: se conserva el componente en views/XmlModal.jsx. */}
+      {/* {xml && <XmlModal data={xml} onClose={() => setXml(null)} />} */}
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );

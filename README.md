@@ -16,6 +16,7 @@ docker compose up -d --build
 
 - **Frontend (App POS):** http://localhost:5173
 - **Backend API:** http://localhost:4000/api/health
+- **Buzón de correo de prueba (Mailpit):** http://localhost:8025
 - **MySQL:** `localhost:3307` (`pos_user` / `pos_pass123`, DB `punto_venta_cfdi`)
 
 ## Credenciales de prueba
@@ -59,6 +60,15 @@ El inicio de sesión se bloquea 15 minutos tras 5 intentos fallidos.
 - **Fecha:** en hora local de la sucursal (`TZ_SUCURSAL`), no en UTC.
 - **Cancelación:** una venta cancelada regresa su stock y su CFDI queda como CANCELADO (simulado, no se envía al SAT).
 
+## Validaciones de captura
+- **Nombres:** sin números ni caracteres especiales, con un solo espacio entre palabras. Se validan en el navegador y en un middleware del backend.
+- **Personas físicas:** nombre, apellido paterno y apellido materno obligatorios; el RFC debe iniciar con las iniciales que corresponden al nombre.
+- **Personas morales:** razón social obligatoria y sus iniciales deben corresponder al RFC.
+- **Clientes:** RFC, régimen fiscal, código postal, uso de CFDI y correo electrónico obligatorios (Público en general no lleva correo).
+- **Productos:** nombre sin caracteres especiales y clave SAT de exactamente 8 dígitos.
+- **Proveedores y demás registros:** todos los campos del formulario son obligatorios (teléfono y código de proveedor incluidos).
+- **Avisos del navegador:** los mensajes de campos obligatorios y formatos se muestran en español.
+
 ## Pruebas automatizadas
 Con el stack levantado:
 
@@ -76,9 +86,35 @@ Si tu volumen de MySQL se creó antes de estos cambios, aplica las migraciones q
 docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/001_claves_sat_y_metodos_pago.sql
 docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/002_reparar_acentos.sql
 docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/003_validaciones_cfdi_inventario.sql
+docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/004_nombres_y_envio_correo.sql
+docker exec -i pos_cfdi_mysql mysql -upos_user -ppos_pass123 --default-character-set=utf8mb4 punto_venta_cfdi < database/migraciones/005_limpieza_datos_invalidos.sql
 ```
 
 - `002` corrige textos como `BolÃ­grafos` → `Bolígrafos`. Es seguro ejecutarla varias veces.
 - `003` se ejecuta **una sola vez**. A los clientes existentes les asigna el CP `64000` de forma provisional: corrígelo en cada cliente.
+- `004` agrega el nombre separado de personas físicas y el registro del envío por correo. Se ejecuta **una sola vez**.
+- `005` desactiva registros de prueba con nombres inválidos (por ejemplo el cliente `9999…` y el producto `@@@@…`) y limpia el correo de Público en general. Se ejecuta **una sola vez**.
+
+## Envío de la factura por correo
+
+Al timbrar, el backend genera el PDF y envía **PDF + XML** al correo del cliente. A **Público en general** (`XAXX010101000`) no se envía a nadie. El resultado queda guardado en `Comprobantes_Fiscales` (`estatus_envio`, `correo_enviado_a`, `fecha_envio`, `error_envio`) y se puede reenviar desde **Ventas → Correo**.
+
+**Buzón de prueba:** por defecto el backend envía a **Mailpit**, que se levanta con Docker. Los correos enviados (con su PDF y XML adjuntos) se ven en http://localhost:8025, sin configurar nada.
+
+Para enviar correos reales, configura tu servidor SMTP en `.env`:
+
+```env
+SMTP_HOST=smtp.tu-servidor.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=facturacion@tu-dominio.com
+SMTP_PASS=tu-contraseña
+SMTP_FROM=facturacion@tu-dominio.com
+```
+
+Si el servidor de correo falla, el timbrado se guarda igual y el envío queda marcado como `ERROR` con el motivo. El PDF y el XML se pueden descargar desde **Ventas** y reenviar con el botón **Correo**.
 
 O recrea la base desde cero (borra los datos): `docker compose down -v && docker compose up -d --build`
+
+## Capturas de pantalla
+Con el stack levantado, `./scripts/capturas/capturas.sh` toma capturas de las pantallas principales (sin cobrar ni guardar nada) en `scripts/capturas/salida/`.

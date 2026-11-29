@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link2, Pencil, Phone, Plus, Truck, X } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtMoney, includesText, initials, toneFromId } from '../lib/format';
-import { Badge, EmptyState, Field, FormModal, PageHeader, SearchInput, StatusBadge } from '../components/ui';
+import { Badge, EmptyState, Field, FormModal, NameInput, PageHeader, SearchInput, StatusBadge } from '../components/ui';
 import RfcField from '../components/RfcField';
 
 const EMPTY_PROV = { razon_social: '', rfc: '', telefono: '', estatus: 'ACTIVO' };
@@ -186,18 +186,28 @@ export default function ProveedoresView({ proveedores, productos, notify, reload
       >
         {provForm && (
           <>
-            <Field label="Razón social" className="span-2">
-              <input className="input" value={provForm.razon_social} onChange={(e) => setProvForm({ ...provForm, razon_social: e.target.value })} required />
+            <Field label="Razón social" className="span-2" hint="Sin puntos ni caracteres especiales (ej. EMPRESA SA DE CV).">
+              <NameInput
+                campo="La razón social"
+                maxLength={150}
+                value={provForm.razon_social}
+                onChange={(e) => setProvForm({ ...provForm, razon_social: e.target.value })}
+                required
+              />
             </Field>
             <RfcField value={provForm.rfc} onChange={(rfc) => setProvForm({ ...provForm, rfc })} />
-            <Field label="Teléfono" hint="10 dígitos">
+            <Field label="Teléfono" hint="10 dígitos obligatorios">
               <input
                 className="input mono"
                 type="tel"
                 inputMode="numeric"
                 maxLength={10}
+                minLength={10}
+                pattern="[0-9]{10}"
+                title="El teléfono debe tener 10 dígitos"
                 value={provForm.telefono}
                 onChange={(e) => setProvForm({ ...provForm, telefono: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                required
               />
             </Field>
             {provId && (
@@ -252,8 +262,8 @@ export default function ProveedoresView({ proveedores, productos, notify, reload
                 <input className="input num" type="number" min="0.01" step="0.01" value={linkForm.precio_compra} onChange={(e) => setLinkForm({ ...linkForm, precio_compra: e.target.value })} required />
               </div>
             </Field>
-            <Field label="Código del proveedor" hint="Opcional">
-              <input className="input mono" value={linkForm.codigo_proveedor} onChange={(e) => setLinkForm({ ...linkForm, codigo_proveedor: e.target.value })} />
+            <Field label="Código del proveedor" hint="Obligatorio para identificar el producto con este proveedor">
+              <input className="input mono" maxLength={50} value={linkForm.codigo_proveedor} onChange={(e) => setLinkForm({ ...linkForm, codigo_proveedor: e.target.value })} required />
             </Field>
           </>
         )}

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BookOpen, Pencil, Plus } from 'lucide-react';
 import { apiRequest } from '../api';
 import { includesText } from '../lib/format';
-import { Badge, EmptyState, Field, FormModal, PageHeader, SearchInput, StatusBadge } from '../components/ui';
+import { Badge, EmptyState, Field, FormModal, NameInput, PageHeader, SearchInput, StatusBadge } from '../components/ui';
 
 const aplica = (r) =>
   r.aplica_fisica && r.aplica_moral ? 'Física y moral' : r.aplica_fisica ? 'Persona física' : 'Persona moral';
@@ -170,8 +170,8 @@ export default function CatalogosView({ clavesSat, unidades, regimenes, usosCfdi
                 required
               />
             </Field>
-            <Field label="Descripción">
-              <input className="input" maxLength={50} value={modal.form.descripcion} onChange={(e) => setF('descripcion', e.target.value)} required />
+            <Field label="Descripción" hint="Solo letras y un espacio entre palabras.">
+              <NameInput campo="La descripción" maxLength={50} value={modal.form.descripcion} onChange={(e) => setF('descripcion', e.target.value)} required />
             </Field>
             <Field label="Cantidades" hint="Kilos y litros admiten decimales; piezas y cajas no.">
               <select className="input" value={modal.form.permite_fraccion ? '1' : '0'} onChange={(e) => setF('permite_fraccion', e.target.value === '1')}>
@@ -191,11 +191,11 @@ export default function CatalogosView({ clavesSat, unidades, regimenes, usosCfdi
         )}
         {modal?.tipo === 'categoria' && (
           <>
-            <Field label="Nombre" className="span-2">
-              <input className="input" maxLength={100} value={modal.form.nombre_categoria} onChange={(e) => setF('nombre_categoria', e.target.value)} required />
+            <Field label="Nombre" className="span-2" hint="Solo letras y un espacio entre palabras.">
+              <NameInput campo="El nombre de la categoría" maxLength={100} value={modal.form.nombre_categoria} onChange={(e) => setF('nombre_categoria', e.target.value)} required />
             </Field>
-            <Field label="Descripción" className="span-2">
-              <textarea className="input" rows={3} maxLength={500} value={modal.form.descripcion} onChange={(e) => setF('descripcion', e.target.value)} />
+            <Field label="Descripción" className="span-2" hint="Obligatoria.">
+              <textarea className="input" rows={3} maxLength={500} value={modal.form.descripcion} onChange={(e) => setF('descripcion', e.target.value)} required />
             </Field>
           </>
         )}

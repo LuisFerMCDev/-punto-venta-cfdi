@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Boxes, CheckCircle2, Package, PackagePlus, PackageX, Pencil, Plus, Tag } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtMoney, includesText, toneFromId } from '../lib/format';
-import { Badge, EmptyState, Field, FormModal, PageHeader, SearchInput, Stat, StatusBadge } from '../components/ui';
+import { Badge, EmptyState, Field, FormModal, NameInput, PageHeader, SearchInput, Stat, StatusBadge } from '../components/ui';
 
 const LOW_STOCK = 5;
 const EMPTY = { clave_sat_id: '', categoria_id: '', unidad_medida_id: '', nombre: '', precio_venta: '', tasa_iva: '0.16', stock: '', estatus: 'ACTIVO' };
@@ -218,8 +218,15 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
       >
         {form && (
           <>
-            <Field label="Nombre" className="span-2">
-              <input className="input" value={form.nombre} onChange={set('nombre')} required />
+            <Field label="Nombre" className="span-2" hint="Sin caracteres especiales como @, # o $. Los números y medidas sí se permiten.">
+              <NameInput
+                campo="El nombre del producto"
+                tipo="producto"
+                maxLength={150}
+                value={form.nombre}
+                onChange={set('nombre')}
+                required
+              />
             </Field>
             <Field
               label="Clave SAT de producto/servicio"
@@ -229,7 +236,7 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                   ? claveInfo
                     ? <><CheckCircle2 size={13} /> {claveInfo.descripcion}</>
                     : <><AlertTriangle size={13} /> No existe en el catálogo SAT</>
-                  : 'Escribe la clave o parte de la descripción para buscar.'
+                  : 'Escribe los 8 dígitos de la clave o parte de la descripción para buscar.'
               }
               hintTone={form.clave_sat_id ? (claveInfo ? 'ok' : 'bad') : ''}
             >
@@ -239,8 +246,13 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                   className={`input mono ${form.clave_sat_id && !claveInfo ? 'invalid' : ''}`}
                   list="claves-sat"
                   value={form.clave_sat_id}
-                  onChange={set('clave_sat_id')}
+                  onChange={(e) => setForm({ ...form, clave_sat_id: e.target.value.replace(/\D/g, '').slice(0, 8) })}
                   placeholder="43211708"
+                  inputMode="numeric"
+                  maxLength={8}
+                  minLength={8}
+                  pattern="[0-9]{8}"
+                  title="La clave SAT debe tener exactamente 8 dígitos"
                   required
                 />
               </div>
@@ -351,7 +363,7 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
               </div>
             </Field>
             <Field label="Nota" hint="Ej. número de factura del proveedor">
-              <input className="input" maxLength={255} value={entrada.form.nota} onChange={setE('nota')} />
+              <input className="input" maxLength={255} value={entrada.form.nota} onChange={setE('nota')} required />
             </Field>
           </>
         )}

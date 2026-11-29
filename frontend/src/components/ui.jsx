@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2, Search, X } from 'lucide-react';
+import { fijarErrorPropio, onInputLimpiarValidez, onInvalidEspanol } from '../lib/formValidation';
+import { errorNombreEstricto, errorNombreProducto } from '../lib/names';
 
 export function PageHeader({ title, subtitle, actions }) {
   return (
@@ -20,6 +22,30 @@ export function Field({ label, hint, hintTone, children, className = '' }) {
       {children}
       {hint && <span className={`field-hint ${hintTone || ''}`}>{hint}</span>}
     </label>
+  );
+}
+
+// Campo de texto para nombres: avisa al navegador (en español) si hay números,
+// caracteres especiales o más de un espacio entre palabras.
+export function NameInput({ campo, tipo = 'estricto', onChange, onBlur, ...props }) {
+  const revisar = (el) => {
+    const mensaje = tipo === 'producto' ? errorNombreProducto(el.value, campo) : errorNombreEstricto(el.value, campo);
+    fijarErrorPropio(el, mensaje);
+  };
+
+  return (
+    <input
+      className="input"
+      {...props}
+      onChange={(e) => {
+        revisar(e.currentTarget);
+        onChange?.(e);
+      }}
+      onBlur={(e) => {
+        revisar(e.currentTarget);
+        onBlur?.(e);
+      }}
+    />
   );
 }
 
@@ -164,11 +190,11 @@ export function Toasts({ toasts, onDismiss }) {
   );
 }
 
-// Formulario dentro de un modal: botón de guardar con estado de carga
+// Formulario dentro de un modal: botón de guardar con estado de carga y avisos del navegador en español
 export function FormModal({ open, title, subtitle, onClose, onSubmit, submitting, submitLabel, children, size }) {
   return (
     <Modal open={open} title={title} subtitle={subtitle} onClose={onClose} size={size}>
-      <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit} onInvalidCapture={onInvalidEspanol} onInputCapture={onInputLimpiarValidez} onChangeCapture={onInputLimpiarValidez}>
         <div className="form-grid">{children}</div>
         <div className="modal-foot" style={{ margin: '1.25rem -1.25rem -1.25rem' }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>

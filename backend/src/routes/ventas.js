@@ -1,7 +1,10 @@
 const express = require('express');
 const { pool } = require('../config/db');
+const { config } = require('../config');
 const { authenticateToken, soloAdmin, registrarBitacora } = require('../middleware/auth');
-const { generarComprobanteCFDI } = require('../utils/cfdiGenerator');
+const { generarComprobanteCFDI, RFC_PUBLICO_GENERAL } = require('../utils/cfdiGenerator');
+const { generarPdfCFDI } = require('../utils/pdfGenerator');
+const { enviarCfdiPorCorreo } = require('../utils/mailer');
 const { asyncHandler, badRequest, notFound, conflict } = require('../utils/http');
 const v = require('../utils/validate');
 
@@ -10,13 +13,54 @@ router.use(authenticateToken);
 
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
 
+async function cargarContextoCfdi(ventaId) {
+  const [[venta]] = await pool.query(
+    `SELECT v.*, mp.clave_sat AS metodo_pago_clave
+     FROM Ventas v JOIN Metodos_Pago mp ON v.metodo_pago_id = mp.id_metodo_pago
+     WHERE v.id_venta = ?`,
+    [ventaId]
+  );
+  if (!venta) return null;
+
+  const [[cliente]] = await pool.query(
+    `SELECT c.*, r.clave_sat AS regimen_clave_sat FROM Clientes c
+     JOIN Regimenes_Fiscales r ON c.regimen_fiscal_id = r.id_regimen WHERE c.id_cliente = ?`,
+    [venta.cliente_id]
+  );
+  const [detalles] = await pool.query(
+    `SELECT dv.*, p.nombre AS producto_nombre, p.clave_sat_id,
+            u.clave_sat AS unidad_clave_sat, u.descripcion AS unidad_descripcion
+     FROM Detalle_Ventas dv
+     JOIN Productos p ON dv.producto_id = p.id_producto
+     JOIN Unidades_Medida u ON p.unidad_medida_id = u.id_unidad
+     WHERE dv.venta_id = ?`,
+    [ventaId]
+  );
+  const [formasPago] = await pool.query(
+    `SELECT vfp.*, fp.clave_sat, fp.descripcion FROM Venta_Formas_Pago vfp
+     JOIN Formas_Pago fp ON vfp.forma_pago_id = fp.id_forma_pago WHERE vfp.venta_id = ?`,
+    [ventaId]
+  );
+  const [[cert]] = await pool.query(
+    'SELECT * FROM Certificados_CSD WHERE estatus = "ACTIVO" AND UTC_TIMESTAMP() BETWEEN valido_desde AND valido_hasta LIMIT 1'
+  );
+  return { venta, cliente, detalles, formasPago, cert };
+}
+
+// Certificado con el que se timbró el comprobante (aunque ya no esté vigente)
+async function certificadoDelComprobante(comp, certVigente) {
+  const [[cert]] = await pool.query('SELECT * FROM Certificados_CSD WHERE id_certificado = ?', [comp.certificado_id]);
+  return cert || certVigente;
+}
+
 // GET /api/ventas
 router.get('/', asyncHandler(async (_req, res) => {
   const [rows] = await pool.query(`
-    SELECT v.*, c.nombre_razon_social AS cliente_nombre, c.rfc AS cliente_rfc,
+    SELECT v.*, c.nombre_razon_social AS cliente_nombre, c.rfc AS cliente_rfc, c.email AS cliente_email,
            e.nombre AS empleado_nombre, mp.clave_sat AS metodo_pago_clave,
            ec.nombre AS cancelada_por_nombre,
            cf.id_fiscal, cf.uuid_folio_fiscal, cf.estatus_fiscal, cf.fecha_timbrado,
+           cf.estatus_envio, cf.correo_enviado_a, cf.fecha_envio, cf.error_envio,
            (SELECT GROUP_CONCAT(DISTINCT fp.clave_sat ORDER BY fp.clave_sat)
               FROM Venta_Formas_Pago vfp JOIN Formas_Pago fp ON fp.id_forma_pago = vfp.forma_pago_id
              WHERE vfp.venta_id = v.id_venta) AS formas_pago_claves
@@ -165,41 +209,15 @@ router.post('/:id/timbrar', asyncHandler(async (req, res) => {
   const [[existente]] = await pool.query('SELECT * FROM Comprobantes_Fiscales WHERE venta_id = ?', [id]);
   if (existente) return res.json(existente);
 
-  const [[venta]] = await pool.query(
-    `SELECT v.*, mp.clave_sat AS metodo_pago_clave
-     FROM Ventas v JOIN Metodos_Pago mp ON v.metodo_pago_id = mp.id_metodo_pago
-     WHERE v.id_venta = ?`,
-    [id]
-  );
-  if (!venta) throw notFound('La venta no existe.');
+  const ctx = await cargarContextoCfdi(id);
+  if (!ctx) throw notFound('La venta no existe.');
+  const { venta, cliente, detalles, formasPago, cert } = ctx;
   if (venta.estatus === 'CANCELADA') throw conflict(`La venta ${venta.folio} está cancelada; no se puede timbrar.`);
-
-  const [[cliente]] = await pool.query(
-    `SELECT c.*, r.clave_sat AS regimen_clave_sat FROM Clientes c
-     JOIN Regimenes_Fiscales r ON c.regimen_fiscal_id = r.id_regimen WHERE c.id_cliente = ?`,
-    [venta.cliente_id]
-  );
-  const [detalles] = await pool.query(
-    `SELECT dv.*, p.nombre AS producto_nombre, p.clave_sat_id,
-            u.clave_sat AS unidad_clave_sat, u.descripcion AS unidad_descripcion
-     FROM Detalle_Ventas dv
-     JOIN Productos p ON dv.producto_id = p.id_producto
-     JOIN Unidades_Medida u ON p.unidad_medida_id = u.id_unidad
-     WHERE dv.venta_id = ?`,
-    [id]
-  );
-  const [formasPago] = await pool.query(
-    `SELECT vfp.*, fp.clave_sat, fp.descripcion FROM Venta_Formas_Pago vfp
-     JOIN Formas_Pago fp ON vfp.forma_pago_id = fp.id_forma_pago WHERE vfp.venta_id = ?`,
-    [id]
-  );
-  const [[cert]] = await pool.query(
-    'SELECT * FROM Certificados_CSD WHERE estatus = "ACTIVO" AND UTC_TIMESTAMP() BETWEEN valido_desde AND valido_hasta LIMIT 1'
-  );
   if (!cert) throw badRequest('No hay un Certificado CSD activo y vigente configurado.');
 
   const cfdi = generarComprobanteCFDI({ venta, cliente, detalles, formasPago, certificado: cert });
 
+  let idFiscal;
   try {
     const [ins] = await pool.query(
       `INSERT INTO Comprobantes_Fiscales
@@ -209,8 +227,7 @@ router.post('/:id/timbrar', asyncHandler(async (req, res) => {
       [id, cert.id_certificado, cfdi.uuid_folio_fiscal, cfdi.cadena_original, cfdi.sello_emisor, cfdi.sello_sat,
         cfdi.no_certificado_sat, cfdi.fecha_timbrado, cfdi.rfc_prov_certif, cfdi.xml_timbrado]
     );
-    await registrarBitacora(req.user.id_empleado, `Timbró CFDI ${cfdi.uuid_folio_fiscal} (venta ${venta.folio})`, 'CFDI');
-    res.status(201).json({ id_fiscal: ins.insertId, ...cfdi, estatus_fiscal: 'TIMBRADO' });
+    idFiscal = ins.insertId;
   } catch (err) {
     // Doble clic / dos cajas timbrando a la vez: se devuelve el comprobante que ganó
     if (err.code === 'ER_DUP_ENTRY') {
@@ -219,6 +236,82 @@ router.post('/:id/timbrar', asyncHandler(async (req, res) => {
     }
     throw err;
   }
+
+  await registrarBitacora(req.user.id_empleado, `Timbró CFDI ${cfdi.uuid_folio_fiscal} (venta ${venta.folio})`, 'CFDI');
+
+  // Generar PDF y enviar PDF + XML por correo (a Público en general no se envía a nadie).
+  // Un fallo de correo o del PDF no debe perder el timbrado ya guardado.
+  const comprobanteCompleto = { id_fiscal: idFiscal, ...cfdi, estatus_fiscal: 'TIMBRADO' };
+  let envio;
+  try {
+    const pdfBuffer = await generarPdfCFDI({
+      venta,
+      cliente,
+      detalles,
+      formasPago,
+      certificado: cert,
+      comprobante: comprobanteCompleto
+    });
+    envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comprobanteCompleto, pdfBuffer });
+  } catch (err) {
+    envio = {
+      estatus_envio: 'ERROR',
+      correo_enviado_a: cliente.email || null,
+      fecha_envio: null,
+      error_envio: String(err.message || err).slice(0, 255)
+    };
+  }
+
+  await pool.query(
+    `UPDATE Comprobantes_Fiscales
+     SET estatus_envio = ?, correo_enviado_a = ?, fecha_envio = ?, error_envio = ?
+     WHERE id_fiscal = ?`,
+    [envio.estatus_envio, envio.correo_enviado_a, envio.fecha_envio, envio.error_envio, idFiscal]
+  );
+
+  if (envio.estatus_envio === 'ENVIADO') {
+    await registrarBitacora(req.user.id_empleado, `Envió CFDI ${venta.folio} (PDF y XML) a ${envio.correo_enviado_a}`, 'CFDI');
+  }
+
+  res.status(201).json({ ...comprobanteCompleto, ...envio });
+}));
+
+// POST /api/ventas/:id/enviar-correo - envía o reenvía PDF y XML al cliente
+router.post('/:id/enviar-correo', asyncHandler(async (req, res) => {
+  const id = v.id(req.params.id, 'La venta');
+  const [[comp]] = await pool.query('SELECT * FROM Comprobantes_Fiscales WHERE venta_id = ?', [id]);
+  if (!comp) throw notFound('Esta venta aún no ha sido timbrada.');
+
+  const ctx = await cargarContextoCfdi(id);
+  if (!ctx) throw notFound('La venta no existe.');
+  const { venta, cliente, detalles, formasPago, cert } = ctx;
+  if (venta.estatus === 'CANCELADA') throw conflict(`La venta ${venta.folio} está cancelada.`);
+  if (cliente.rfc === RFC_PUBLICO_GENERAL) {
+    throw badRequest('Las ventas a Público en general no se envían por correo.');
+  }
+
+  const pdfBuffer = await generarPdfCFDI({
+    venta,
+    cliente,
+    detalles,
+    formasPago,
+    certificado: await certificadoDelComprobante(comp, cert),
+    comprobante: comp
+  });
+  const envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comp, pdfBuffer });
+
+  await pool.query(
+    `UPDATE Comprobantes_Fiscales
+     SET estatus_envio = ?, correo_enviado_a = ?, fecha_envio = ?, error_envio = ?
+     WHERE id_fiscal = ?`,
+    [envio.estatus_envio, envio.correo_enviado_a, envio.fecha_envio, envio.error_envio, comp.id_fiscal]
+  );
+
+  if (envio.estatus_envio === 'ENVIADO') {
+    await registrarBitacora(req.user.id_empleado, `Reenvió CFDI ${venta.folio} (PDF y XML) a ${envio.correo_enviado_a}`, 'CFDI');
+    return res.json({ mensaje: `Factura (PDF y XML) enviada a ${envio.correo_enviado_a}.`, ...envio });
+  }
+  throw badRequest(envio.error_envio || 'No se pudo enviar el correo.');
 }));
 
 // POST /api/ventas/:id/cancelar - devuelve el stock y cancela el CFDI (solo administradores)
@@ -278,6 +371,30 @@ router.get('/:id/xml', asyncHandler(async (req, res) => {
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="CFDI_${row.folio}_${row.uuid_folio_fiscal}.xml"`);
   res.send(row.xml_timbrado);
+}));
+
+// GET /api/ventas/:id/pdf
+router.get('/:id/pdf', asyncHandler(async (req, res) => {
+  const id = v.id(req.params.id, 'La venta');
+  const [[comp]] = await pool.query('SELECT * FROM Comprobantes_Fiscales WHERE venta_id = ?', [id]);
+  if (!comp) throw notFound('Esta venta aún no ha sido timbrada.');
+
+  const ctx = await cargarContextoCfdi(id);
+  if (!ctx) throw notFound('La venta no existe.');
+  const { venta, cliente, detalles, formasPago, cert } = ctx;
+
+  const pdfBuffer = await generarPdfCFDI({
+    venta,
+    cliente,
+    detalles,
+    formasPago,
+    certificado: await certificadoDelComprobante(comp, cert),
+    comprobante: comp
+  });
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="CFDI_${venta.folio}_${comp.uuid_folio_fiscal}.pdf"`);
+  res.send(pdfBuffer);
 }));
 
 module.exports = router;
