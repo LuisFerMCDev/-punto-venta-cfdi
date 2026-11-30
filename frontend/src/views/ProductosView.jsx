@@ -345,9 +345,9 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
                 required
               />
             </Field>
-            <Field label="Proveedor" hint="Opcional">
-              <select className="input" value={entrada.form.proveedor_id} onChange={setE('proveedor_id')}>
-                <option value="">Sin proveedor (ajuste)</option>
+            <Field label="Proveedor" hint="Quién surte la mercancía">
+              <select className="input" value={entrada.form.proveedor_id} onChange={setE('proveedor_id')} required>
+                <option value="">Seleccionar…</option>
                 {proveedores.filter((p) => p.estatus === 'ACTIVO').map((p) => (
                   <option key={p.id_proveedor} value={p.id_proveedor}>{p.razon_social}</option>
                 ))}
@@ -355,11 +355,11 @@ export default function ProductosView({ productos, categorias, unidades, clavesS
             </Field>
             <Field
               label="Costo unitario"
-              hint={entrada.form.proveedor_id ? 'Si lo capturas, se actualiza el precio de compra del proveedor' : 'Opcional'}
+              hint="También actualiza el precio de compra con este proveedor"
             >
               <div className="input-prefix">
                 <span>$</span>
-                <input className="input num" type="number" min="0.01" step="0.01" value={entrada.form.costo_unitario} onChange={setE('costo_unitario')} />
+                <input className="input num" type="number" min="0.01" step="0.01" value={entrada.form.costo_unitario} onChange={setE('costo_unitario')} required />
               </div>
             </Field>
             <Field label="Nota" hint="Ej. número de factura del proveedor">

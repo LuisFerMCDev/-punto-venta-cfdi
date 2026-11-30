@@ -110,7 +110,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
       if (!reg || !regOk(reg)) next.regimen_fiscal_id = esGen ? String(regimenes.find((r) => r.clave_sat === '616')?.id_regimen || '') : '';
       const uso = usosCfdi.find((u) => u.clave_sat === form.uso_cfdi);
       if (!uso || !usoOk(uso)) next.uso_cfdi = esGen ? 'S01' : 'G03';
-      if (esGen) {
+      if (a.rfc === 'XAXX010101000') {
         // Público en general no recibe correo
         next.email = '';
         if (!next.nombre_razon_social) next.nombre_razon_social = 'PÚBLICO EN GENERAL';
@@ -295,7 +295,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
               </select>
             </Field>
 
-            {generico ? (
+            {form.rfc === 'XAXX010101000' ? (
               <div className="field span-2">
                 <span className="field-label">Correo electrónico</span>
                 <span className="field-hint">Público en general no recibe correo; el CFDI se entrega en mostrador.</span>
@@ -303,7 +303,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
             ) : (
               <Field
                 label="Correo electrónico"
-                hint={fisica || moral ? 'Obligatorio: aquí se envían el PDF y el XML de la factura.' : 'Se pedirá al validar el RFC.'}
+                hint={tipo ? 'Obligatorio: aquí se envían el PDF y el XML de la factura.' : 'Se pedirá al validar el RFC.'}
                 className="span-2"
               >
                 <input
@@ -311,7 +311,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
                   type="email"
                   value={form.email}
                   onChange={set('email')}
-                  required={fisica || moral}
+                  required={Boolean(tipo)}
                 />
               </Field>
             )}

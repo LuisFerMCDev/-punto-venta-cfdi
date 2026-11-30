@@ -169,6 +169,8 @@ await paso('Entrada de inventario', async () => {
   await admin.waitForSelector(sel, { timeout: 8000 });
   await admin.click(sel);
   await campo(admin, 'Cantidad que entra', '5');
+  await campo(admin, 'Proveedor', 'MAYORISTA');
+  await campo(admin, 'Costo unitario', '2100');
   await campo(admin, 'Nota', 'Factura A-123');
   await clickText(admin, '.modal button', 'Registrar entrada');
   await toast(admin, /Monitor 24 pulgadas.*ahora tiene 15/);

@@ -29,7 +29,9 @@ export function mensajeValidacionEspanol(el) {
     return `El valor debe ser menor o igual a ${el.max}.`;
   }
   if (v.stepMismatch) {
-    return `Ingresa un valor válido (múltiplo de ${el.step || 1}).`;
+    return Number(el.step) === 1 || !el.step
+      ? 'Solo se permiten números enteros (sin decimales).'
+      : 'Usa como máximo dos decimales (ej. 12.50).';
   }
   if (v.badInput) {
     return 'Ingresa un número válido.';

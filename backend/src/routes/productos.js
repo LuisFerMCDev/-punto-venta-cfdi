@@ -118,10 +118,8 @@ router.post('/:id/entradas', soloAdmin, asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'El producto');
   const body = req.body || {};
   const cantidad = v.number(body.cantidad, 'La cantidad', { gt: 0, max: 9999999 });
-  const proveedorId = v.optionalId(body.proveedor_id, 'El proveedor');
-  const costo = body.costo_unitario === undefined || body.costo_unitario === null || body.costo_unitario === ''
-    ? null
-    : v.number(body.costo_unitario, 'El costo unitario', { gt: 0, max: 9999999 });
+  const proveedorId = v.id(body.proveedor_id, 'El proveedor');
+  const costo = v.number(body.costo_unitario, 'El costo unitario', { gt: 0, max: 9999999 });
   const nota = v.text(body.nota, 'La nota', { required: true, max: 255 });
 
   const conn = await pool.getConnection();

@@ -69,7 +69,7 @@ async function validarCliente(body) {
   } else {
     nombreRazonSocial = validarNombreEstricto(body.nombre_razon_social, 'El nombre o razón social', { required: true, max: 150 }).toUpperCase();
     // Público en general nunca guarda ni recibe correo
-    emailCliente = rfc.rfc === RFC_PUBLICO_GENERAL ? null : v.email(body.email, { required: false });
+    emailCliente = rfc.rfc === RFC_PUBLICO_GENERAL ? null : v.email(body.email, { required: true });
   }
 
   const regimenId = v.id(body.regimen_fiscal_id, 'El régimen fiscal');

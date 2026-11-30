@@ -454,8 +454,8 @@ describe('Entradas de inventario', () => {
   });
 
   test('rechaza fracciones en piezas y cantidades no positivas', async () => {
-    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: 2.5, nota: 'Prueba' } })).status, 400);
-    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: -1, nota: 'Prueba' } })).status, 400);
+    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: 2.5, proveedor_id: 1, costo_unitario: 10, nota: 'Prueba' } })).status, 400);
+    assert.equal((await call('POST', '/productos/1/entradas', { token: admin, body: { cantidad: -1, proveedor_id: 1, costo_unitario: 10, nota: 'Prueba' } })).status, 400);
   });
 
   test('la nota de la entrada es obligatoria', async () => {

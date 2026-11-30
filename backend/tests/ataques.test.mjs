@@ -157,6 +157,23 @@ describe('Datos que parecen válidos pero no lo son', () => {
   }
 });
 
+describe('Todos los campos son obligatorios', () => {
+  test('entrada de inventario sin proveedor o sin costo se rechaza', async () => {
+    for (const body of [{ cantidad: 1, costo_unitario: 10, nota: 'x' }, { cantidad: 1, proveedor_id: 1, nota: 'x' }, { cantidad: 1, proveedor_id: 1, costo_unitario: 10 }]) {
+      const r = await call('POST', '/productos/1/entradas', { token: admin, body });
+      assert.equal(r.status, 400, JSON.stringify(r.data));
+    }
+  });
+
+  test('cliente extranjero (XEXX) sin correo se rechaza', async () => {
+    const r = await call('POST', '/clientes', {
+      token: admin,
+      body: { nombre_razon_social: 'Cliente Extranjero', rfc: 'XEXX010101000', regimen_fiscal_id: 4, codigo_postal: '06600', uso_cfdi: 'S01' }
+    });
+    assert.equal(r.status, 400, JSON.stringify(r.data));
+  });
+});
+
 describe('Montos y cantidades extremos', () => {
   test('una venta gigantesca se rechaza con mensaje claro (no 500)', async () => {
     const p = await call('POST', '/productos', {
@@ -177,7 +194,7 @@ describe('Montos y cantidades extremos', () => {
     const lista = (await call('GET', '/productos', { token: admin })).data;
     const caro = lista.find((x) => x.nombre === 'Equipo Caro');
     for (let i = 0; i < 2; i++) {
-      const r = await call('POST', `/productos/${caro.id_producto}/entradas`, { token: admin, body: { cantidad: 9999999, nota: 'Prueba' } });
+      const r = await call('POST', `/productos/${caro.id_producto}/entradas`, { token: admin, body: { cantidad: 9999999, proveedor_id: 1, costo_unitario: 10, nota: 'Prueba' } });
       sinFallas(r, 'entrada enorme');
     }
   });
