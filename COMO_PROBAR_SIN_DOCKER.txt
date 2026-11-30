@@ -3,7 +3,8 @@ CAJA CFDI - CÓMO CORRERLO EN WINDOWS SIN DOCKER
 
 Necesitas tener instalado:
   - MySQL 8 (MySQL Installer / MySQL Workbench) o XAMPP
-  - Node.js 20 o más nuevo  (https://nodejs.org  -> versión LTS)
+  - Node.js 20.19 o más nuevo (recomendado: la versión LTS de https://nodejs.org)
+    Con Node 20.18 o anterior el backend NO arranca (error ERR_REQUIRE_ESM de pdfkit).
 
 IMPORTANTE si ya tenías una versión anterior del proyecto:
   usa SIEMPRE la carpeta nueva y vuelve a crear la base de datos (paso 1),
