@@ -9,7 +9,15 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-  decimalNumbers: true
+  decimalNumbers: true,
+  // Todas las fechas se guardan en UTC. Sin esto, mysql2 las interpreta en la zona horaria de la
+  // computadora donde corre el servidor (p. ej. México) y las ventas aparecían 6 horas adelante.
+  timezone: 'Z'
+});
+
+// La sesión de MySQL también en UTC (CURRENT_TIMESTAMP, NOW()), sin importar la zona del servidor de BD
+pool.pool.on('connection', (conn) => {
+  conn.query("SET time_zone = '+00:00'");
 });
 
 async function waitForDatabase(retries = 20, delayMs = 3000) {

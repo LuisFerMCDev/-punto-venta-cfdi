@@ -20,6 +20,7 @@ set +e
 docker run --rm --network "$NET" \
   -e DB_HOST=db -e DB_NAME=$DB -e DB_USER=pos_user -e DB_PASSWORD=pos_pass123 \
   -e JWT_SECRET=clave_de_pruebas -e PORT=4100 -e API=http://localhost:4100/api \
+  -e TZ="${TZ_PRUEBAS:-UTC}" \
   -e SMTP_HOST=mail -e SMTP_PORT=1025 -e SMTP_FROM=pruebas@cajacfdi.local -e MAILPIT_API=http://mail:8025/api/v1 \
   -v "$PWD/backend/src:/app/src:ro" -v "$PWD/backend/tests:/app/tests:ro" \
   "$IMG" sh -c '

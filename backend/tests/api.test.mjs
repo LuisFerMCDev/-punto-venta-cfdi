@@ -428,6 +428,48 @@ describe('CFDI', () => {
   });
 });
 
+describe('Fechas y zona horaria (el servidor puede correr en cualquier zona)', () => {
+  test('la venta se registra con la hora actual, no 6 horas adelante', async () => {
+    const v = (await call('POST', '/ventas', { token: cajero, body: venta([{ producto_id: 5, cantidad: 1 }], [{ forma_pago_id: 1, monto: 18 }]) })).data;
+    const lista = (await call('GET', '/ventas', { token: admin })).data;
+    const fila = lista.find((x) => x.id_venta === v.id_venta);
+    const diffMin = Math.abs(new Date(fila.fecha_hora).getTime() - Date.now()) / 60000;
+    assert.ok(diffMin < 5, `la fecha de la venta difiere ${diffMin.toFixed(0)} minutos de la hora actual (${fila.fecha_hora})`);
+  });
+
+  test('el PDF y el XML tienen la misma fecha de emisión', async () => {
+    const v = (await call('POST', '/ventas', { token: cajero, body: venta([{ producto_id: 5, cantidad: 1 }], [{ forma_pago_id: 1, monto: 18 }], { cliente_id: 3 }) })).data;
+    await call('POST', `/ventas/${v.id_venta}/timbrar`, { token: cajero });
+    const xml = (await call('GET', `/ventas/${v.id_venta}/xml`, { token: cajero })).data;
+    const fechaXml = xml.match(/ Fecha="([^"]+)"/)[1];
+    const res = await fetch(`${API}/ventas/${v.id_venta}/pdf`, { headers: { Authorization: `Bearer ${cajero}` } });
+    // El contenido del PDF va comprimido (FlateDecode): se descomprime cada stream y se busca la fecha
+    const { inflateSync } = await import('node:zlib');
+    const bin = Buffer.from(await res.arrayBuffer());
+    const raw = bin.toString('latin1');
+    let texto = '';
+    for (const m of raw.matchAll(/stream\r?\n/g)) {
+      const ini = m.index + m[0].length;
+      const fin = raw.indexOf('endstream', ini);
+      try {
+        texto += inflateSync(bin.subarray(ini, fin)).toString('latin1');
+      } catch {
+        /* stream no comprimido */
+      }
+    }
+    // pdfkit escribe el texto en hexadecimal dentro de <...> o como (texto)
+    const hex = Buffer.from(`Fecha de emisión: ${fechaXml}`, 'latin1').toString('hex');
+    const enHex = texto.replace(/[<>\s]/g, '').toLowerCase().includes(hex.slice(-38));
+    assert.ok(texto.includes(fechaXml) || enHex, `el PDF no contiene la fecha del XML ${fechaXml}`);
+  });
+
+  test('el corte de hoy incluye la venta recién hecha', async () => {
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+    const corte = (await call('GET', `/reportes/corte?desde=${hoy}&hasta=${hoy}`, { token: admin })).data;
+    assert.ok(corte.totales.ventas > 0, `el corte de hoy (${hoy}) no tiene ventas`);
+  });
+});
+
 describe('Cancelación de ventas', () => {
   test('regresa el stock, cancela el CFDI y no permite cancelar dos veces', async () => {
     const stock = async () => Number((await call('GET', '/productos', { token: admin })).data.find((p) => p.id_producto === 2).stock);
