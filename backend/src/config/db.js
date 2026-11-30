@@ -12,7 +12,11 @@ const pool = mysql.createPool({
   decimalNumbers: true,
   // Todas las fechas se guardan en UTC. Sin esto, mysql2 las interpreta en la zona horaria de la
   // computadora donde corre el servidor (p. ej. México) y las ventas aparecían 6 horas adelante.
-  timezone: 'Z'
+  timezone: 'Z',
+  // MySQL 8 usa caching_sha2_password: con una base recién creada, mysql2 necesita pedir la llave
+  // pública del servidor para el primer inicio de sesión. Sin esto el backend no conecta al arrancar.
+  // (La conexión es dentro de la red privada de Docker / la misma computadora.)
+  allowPublicKeyRetrieval: true
 });
 
 // La sesión de MySQL también en UTC (CURRENT_TIMESTAMP, NOW()), sin importar la zona del servidor de BD
