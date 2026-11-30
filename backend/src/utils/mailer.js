@@ -3,6 +3,7 @@
 const nodemailer = require('nodemailer');
 const { config } = require('../config');
 const { RFC_PUBLICO_GENERAL } = require('./cfdiGenerator');
+const { construirCorreoFactura } = require('./emailTemplate');
 
 let transporterCache = null;
 
@@ -25,7 +26,7 @@ function getTransporter() {
   return transporterCache;
 }
 
-async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer, destinatario }) {
+async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer, destinatario, detalles = [], formasPago = [] }) {
   // Destino: el correo indicado al reenviar o, por defecto, el registrado del cliente
   const para = destinatario || cliente.email;
   if (cliente.rfc === RFC_PUBLICO_GENERAL) {
@@ -57,24 +58,20 @@ async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer, des
   }
 
   const baseName = `CFDI_${venta.folio}_${comprobante.uuid_folio_fiscal}`;
+  const archivos = { pdf: `${baseName}.pdf`, xml: `${baseName}.xml` };
+  const correo = construirCorreoFactura({ venta, cliente, comprobante, detalles, formasPago, archivos });
+  // Remitente con nombre visible: "EMPRESA DEMO POS SA DE CV <facturacion@...>"
+  const from = config.smtp.from.includes('<') ? config.smtp.from : { name: config.emisor.nombre, address: config.smtp.from };
   try {
     await transporter.sendMail({
-      from: config.smtp.from,
+      from,
       to: para,
-      subject: `Factura CFDI ${venta.folio} - ${config.emisor.nombre}`,
-      text: [
-        `Estimado(a) ${cliente.nombre_razon_social}:`,
-        '',
-        `Adjuntamos su comprobante fiscal digital (PDF y XML) correspondiente a la venta ${venta.folio}.`,
-        `UUID: ${comprobante.uuid_folio_fiscal}`,
-        `Total: $${Number(venta.total).toFixed(2)} MXN`,
-        '',
-        `Atentamente,`,
-        config.emisor.nombre
-      ].join('\n'),
+      subject: correo.asunto,
+      text: correo.texto,
+      html: correo.html,
       attachments: [
-        { filename: `${baseName}.pdf`, content: pdfBuffer, contentType: 'application/pdf' },
-        { filename: `${baseName}.xml`, content: comprobante.xml_timbrado, contentType: 'application/xml' }
+        { filename: archivos.pdf, content: pdfBuffer, contentType: 'application/pdf' },
+        { filename: archivos.xml, content: comprobante.xml_timbrado, contentType: 'application/xml' }
       ]
     });
 

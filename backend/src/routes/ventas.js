@@ -252,7 +252,7 @@ router.post('/:id/timbrar', asyncHandler(async (req, res) => {
       certificado: cert,
       comprobante: comprobanteCompleto
     });
-    envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comprobanteCompleto, pdfBuffer });
+    envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comprobanteCompleto, pdfBuffer, detalles, formasPago });
   } catch (err) {
     envio = {
       estatus_envio: 'ERROR',
@@ -300,7 +300,7 @@ router.post('/:id/enviar-correo', asyncHandler(async (req, res) => {
     certificado: await certificadoDelComprobante(comp, cert),
     comprobante: comp
   });
-  const envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comp, pdfBuffer, destinatario });
+  const envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comp, pdfBuffer, destinatario, detalles, formasPago });
 
   await pool.query(
     `UPDATE Comprobantes_Fiscales
