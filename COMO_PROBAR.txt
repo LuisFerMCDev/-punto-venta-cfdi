@@ -1,0 +1,65 @@
+CAJA CFDI - PUNTO DE VENTA CON FACTURACIÓN
+==========================================
+
+¿No tienes Docker y usas MySQL instalado? Sigue COMO_PROBAR_SIN_DOCKER.txt
+
+Con Docker solo necesitas instalar UN programa: Docker Desktop. No necesitas
+GitHub, Node.js ni MySQL; Docker trae todo.
+
+1) INSTALAR DOCKER DESKTOP (una sola vez)
+   - Descárgalo de: https://www.docker.com/products/docker-desktop/
+   - En Windows, si al instalar te pide activar "WSL 2", acepta y reinicia.
+   - Abre Docker Desktop y espera a que diga "Engine running" (abajo a la izquierda).
+
+2) DESCOMPRIMIR EL PROYECTO
+   - Clic derecho en el .zip > "Extraer todo..." (por ejemplo en el Escritorio).
+
+3) ABRIR UNA TERMINAL EN LA CARPETA DEL PROYECTO
+   - Windows: entra a la carpeta extraída (la que tiene "docker-compose.yml"),
+     escribe  cmd  en la barra de direcciones del explorador y presiona Enter.
+   - Mac/Linux: abre la Terminal y usa  cd  hasta esa carpeta.
+
+4) LEVANTAR EL SISTEMA (la primera vez tarda unos minutos y necesita internet)
+       docker compose up -d --build
+
+5) ABRIR EN EL NAVEGADOR
+   - Sistema:                 http://localhost:5173
+   - Correos de prueba:       http://localhost:8025   (aquí llegan las facturas PDF/XML)
+
+   Usuarios de prueba:
+     Administrador:  admin    / admin123
+     Cajero:         cajero1  / cajero123
+
+6) APAGARLO CUANDO TERMINES
+       docker compose down
+
+   Para BORRAR todos los datos y empezar de cero:
+       docker compose down -v
+       docker compose up -d --build
+
+QUÉ PROBAR
+   - ENVÍO POR CORREO (cómo demostrarlo):
+       1. En "Vender" agrega productos y elige el cliente "MARÍA FERNANDA".
+       2. Presiona "Cobrar y facturar" (el botón "Cobrar" solo cobra, NO factura
+          ni envía correo).
+       3. En el recibo aparece "PDF y XML enviados a mflopez@correo.com" y el
+          botón "Ver correo enviado": ábrelo y ahí está el correo con los dos
+          archivos adjuntos (también en http://localhost:8025).
+       - A "PÚBLICO EN GENERAL" no se le envía correo (así lo pide el SAT/profe).
+       - Los botones "Descargar PDF/XML" son una opción extra; el correo se
+         envía de todos modos al facturar.
+       - En "Ventas" el botón "Correo" permite reenviar la factura a cualquier
+         correo (por ejemplo, el del profesor).
+   - Clientes > Nuevo cliente: prueba RFC 14589QUEDNY53 (marca qué está mal) o el
+     nombre "Juan2" (no acepta números). Uno válido: RFC GODE561231GR8,
+     nombre Eduardo, apellidos Godínez Díaz, régimen 612, CP 44100.
+   - Ventas: descargar PDF/XML, cancelar una venta. Corte: resumen del día.
+
+SI ALGO FALLA
+   - "docker no se reconoce como comando": Docker Desktop no está abierto o no se
+     instaló; ábrelo y espera a que diga "Engine running".
+   - "port is already allocated": otro programa usa los puertos 5173, 4000, 3307 u
+     8025. Cierra ese programa o reinicia la computadora.
+   - La página no carga: espera 1 minuto después del paso 4 (la base de datos tarda
+     en arrancar la primera vez) y recarga.
+   - El teclado numérico no escribe: activa  Bloq Num  (tecla "bloq num").
