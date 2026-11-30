@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Download, FileCode2, Minus, PackageSearch, Plus, X } from 'lucide-react';
+import { CheckCircle2, Download, FileCode2, Mail, Minus, PackageSearch, Plus, X } from 'lucide-react';
 import { apiRequest } from '../api';
 import { fmtMoney, includesText, toneFromId } from '../lib/format';
 import { Badge, EmptyState, Modal, SearchInput, Spinner } from '../components/ui';
@@ -185,6 +185,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
         ...sale,
         uuid: cfdiInfo?.uuid_folio_fiscal || null,
         envio: cfdiInfo?.estatus_envio || null,
+        buzon: Boolean(cfdiInfo?.buzon_prueba),
         correo: cfdiInfo?.correo_enviado_a || null,
         piezas,
         fecha: new Date(),
@@ -475,6 +476,16 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
         onClose={closeReceipt}
         footer={
           <>
+            {receipt?.envio === 'ENVIADO' && receipt?.buzon && (
+              <a
+                className="btn btn-secondary"
+                href={`${window.location.protocol}//${window.location.hostname}:8025`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Mail size={16} /> Ver correo enviado
+              </a>
+            )}
             {receipt?.uuid && (
               <button className="btn btn-secondary" onClick={descargarPdf}>
                 <Download size={16} /> Descargar PDF

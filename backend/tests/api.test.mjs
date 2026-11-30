@@ -382,6 +382,7 @@ describe('CFDI', () => {
     if (process.env.MAILPIT_API) {
       // Con el buzón de prueba conectado, el envío debe completarse con PDF y XML adjuntos
       assert.equal(timbre.data.estatus_envio, 'ENVIADO', JSON.stringify(timbre.data));
+      assert.equal(timbre.data.buzon_prueba, true, 'el recibo debe poder enlazar al buzón de prueba');
       const buzon = await (await fetch(`${process.env.MAILPIT_API}/search?query=${encodeURIComponent(ventaCliente.folio)}`)).json();
       const correo = buzon.messages.find((m) => m.To.some((t) => t.Address === 'mflopez@correo.com'));
       assert.ok(correo, 'no llegó el correo al buzón de prueba');

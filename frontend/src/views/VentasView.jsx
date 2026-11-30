@@ -71,7 +71,7 @@ export default function VentasView({ ventas: todas, notify, reload, goPos, isAdm
     setEnviando(v.id_venta);
     try {
       const r = await apiRequest(`/ventas/${v.id_venta}/enviar-correo`, { method: 'POST' });
-      notify('success', r.mensaje || 'Factura enviada por correo.');
+      notify('success', `${r.mensaje || 'Factura enviada por correo.'}${r.buzon_prueba ? ` Puedes verlo en el buzón de prueba: ${window.location.hostname}:8025` : ''}`);
       await reload();
     } catch (err) {
       notify('error', err.message);

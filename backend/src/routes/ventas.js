@@ -273,7 +273,7 @@ router.post('/:id/timbrar', asyncHandler(async (req, res) => {
     await registrarBitacora(req.user.id_empleado, `Envió CFDI ${venta.folio} (PDF y XML) a ${envio.correo_enviado_a}`, 'CFDI');
   }
 
-  res.status(201).json({ ...comprobanteCompleto, ...envio });
+  res.status(201).json({ ...comprobanteCompleto, ...envio, buzon_prueba: config.smtp.host === 'mail' });
 }));
 
 // POST /api/ventas/:id/enviar-correo - envía o reenvía PDF y XML al cliente
@@ -309,7 +309,7 @@ router.post('/:id/enviar-correo', asyncHandler(async (req, res) => {
 
   if (envio.estatus_envio === 'ENVIADO') {
     await registrarBitacora(req.user.id_empleado, `Reenvió CFDI ${venta.folio} (PDF y XML) a ${envio.correo_enviado_a}`, 'CFDI');
-    return res.json({ mensaje: `Factura (PDF y XML) enviada a ${envio.correo_enviado_a}.`, ...envio });
+    return res.json({ mensaje: `Factura (PDF y XML) enviada a ${envio.correo_enviado_a}.`, ...envio, buzon_prueba: config.smtp.host === 'mail' });
   }
   throw badRequest(envio.error_envio || 'No se pudo enviar el correo.');
 }));
