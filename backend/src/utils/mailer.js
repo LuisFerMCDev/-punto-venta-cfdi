@@ -25,7 +25,9 @@ function getTransporter() {
   return transporterCache;
 }
 
-async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer }) {
+async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer, destinatario }) {
+  // Destino: el correo indicado al reenviar o, por defecto, el registrado del cliente
+  const para = destinatario || cliente.email;
   if (cliente.rfc === RFC_PUBLICO_GENERAL) {
     return {
       estatus_envio: 'NO_APLICA',
@@ -35,7 +37,7 @@ async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer }) {
     };
   }
 
-  if (!cliente.email) {
+  if (!para) {
     return {
       estatus_envio: 'SIN_CORREO',
       correo_enviado_a: null,
@@ -48,7 +50,7 @@ async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer }) {
   if (!transporter) {
     return {
       estatus_envio: 'ERROR',
-      correo_enviado_a: cliente.email,
+      correo_enviado_a: para,
       fecha_envio: null,
       error_envio: 'Servidor de correo (SMTP_HOST) no configurado.'
     };
@@ -58,7 +60,7 @@ async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer }) {
   try {
     await transporter.sendMail({
       from: config.smtp.from,
-      to: cliente.email,
+      to: para,
       subject: `Factura CFDI ${venta.folio} - ${config.emisor.nombre}`,
       text: [
         `Estimado(a) ${cliente.nombre_razon_social}:`,
@@ -78,14 +80,14 @@ async function enviarCfdiPorCorreo({ venta, cliente, comprobante, pdfBuffer }) {
 
     return {
       estatus_envio: 'ENVIADO',
-      correo_enviado_a: cliente.email,
+      correo_enviado_a: para,
       fecha_envio: new Date().toISOString().slice(0, 19).replace('T', ' '),
       error_envio: null
     };
   } catch (err) {
     return {
       estatus_envio: 'ERROR',
-      correo_enviado_a: cliente.email,
+      correo_enviado_a: para,
       fecha_envio: null,
       error_envio: String(err.message || err).slice(0, 255)
     };

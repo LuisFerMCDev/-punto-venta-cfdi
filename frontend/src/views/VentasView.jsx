@@ -9,6 +9,7 @@ export default function VentasView({ ventas: todas, notify, reload, goPos, isAdm
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(null);
   const [enviando, setEnviando] = useState(null);
+  const [correoModal, setCorreoModal] = useState(null); // { venta, correo }
   const [cancelar, setCancelar] = useState(null); // { venta, motivo }
   const [saving, setSaving] = useState(false);
 
@@ -67,11 +68,18 @@ export default function VentasView({ ventas: todas, notify, reload, goPos, isAdm
     }
   }
 
-  async function enviarCorreo(v) {
+  // Enviar o reenviar la factura: se puede cambiar el correo destino (p. ej. al del profesor)
+  async function confirmarEnvio(e) {
+    e.preventDefault();
+    const v = correoModal.venta;
     setEnviando(v.id_venta);
     try {
-      const r = await apiRequest(`/ventas/${v.id_venta}/enviar-correo`, { method: 'POST' });
+      const r = await apiRequest(`/ventas/${v.id_venta}/enviar-correo`, {
+        method: 'POST',
+        body: JSON.stringify({ correo: correoModal.correo.trim() })
+      });
       notify('success', `${r.mensaje || 'Factura enviada por correo.'}${r.buzon_prueba ? ` Puedes verlo en el buzón de prueba: ${window.location.hostname}:8025` : ''}`);
+      setCorreoModal(null);
       await reload();
     } catch (err) {
       notify('error', err.message);
@@ -207,7 +215,7 @@ export default function VentasView({ ventas: todas, notify, reload, goPos, isAdm
                             {v.cliente_rfc !== 'XAXX010101000' && !cancelada && (
                               <button
                                 className="btn btn-secondary btn-sm"
-                                onClick={() => enviarCorreo(v)}
+                                onClick={() => setCorreoModal({ venta: v, correo: v.correo_enviado_a || v.cliente_email || '' })}
                                 disabled={enviando === v.id_venta}
                                 title="Enviar o reenviar PDF y XML al cliente"
                               >
@@ -240,6 +248,37 @@ export default function VentasView({ ventas: todas, notify, reload, goPos, isAdm
           </div>
         )}
       </div>
+
+      <FormModal
+        open={!!correoModal}
+        title={correoModal ? `Enviar factura ${correoModal.venta.folio}` : ''}
+        subtitle={correoModal ? `Se enviarán el PDF y el XML de la venta a ${correoModal.venta.cliente_nombre}.` : ''}
+        onClose={() => setCorreoModal(null)}
+        onSubmit={confirmarEnvio}
+        submitting={!!enviando}
+        submitLabel="Enviar PDF y XML"
+      >
+        {correoModal && (
+          <Field
+            label="Correo destino"
+            className="span-2"
+            hint={
+              correoModal.venta.cliente_email && correoModal.correo.trim().toLowerCase() !== correoModal.venta.cliente_email
+                ? `Se enviará a este correo en lugar del registrado (${correoModal.venta.cliente_email}).`
+                : 'Por defecto es el correo registrado del cliente; puedes escribir otro.'
+            }
+          >
+            <input
+              className="input"
+              type="email"
+              maxLength={100}
+              value={correoModal.correo}
+              onChange={(e) => setCorreoModal({ ...correoModal, correo: e.target.value })}
+              required
+            />
+          </Field>
+        )}
+      </FormModal>
 
       <FormModal
         open={!!cancelar}

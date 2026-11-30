@@ -101,7 +101,25 @@ Al timbrar, el backend genera el PDF y envía **PDF + XML** al correo del client
 
 **Buzón de prueba:** por defecto el backend envía a **Mailpit**, que se levanta con Docker. Los correos enviados (con su PDF y XML adjuntos) se ven en http://localhost:8025, sin configurar nada.
 
-Para enviar correos reales, configura tu servidor SMTP en `.env`:
+**Enviar a otro correo:** en **Ventas → Correo** se abre una ventana con el correo del cliente ya escrito; se puede cambiar por cualquier otro (por ejemplo, el del profesor) antes de enviar.
+
+### Enviar a correos reales con Gmail
+1. En tu cuenta de Google activa la **verificación en dos pasos**.
+2. Crea una **contraseña de aplicación** en https://myaccount.google.com/apppasswords (16 letras).
+3. En la carpeta del proyecto crea el archivo `.env` (puedes copiar `.env.example`) con:
+   ```env
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_SECURE=false
+   SMTP_USER=tu_correo@gmail.com
+   SMTP_PASS=la_contraseña_de_aplicación_sin_espacios
+   SMTP_FROM=tu_correo@gmail.com
+   ```
+4. Reinicia el backend: `docker compose up -d --build backend`.
+
+Para volver al buzón de prueba, borra las líneas `SMTP_*` del `.env` y reinicia el backend.
+
+Para otro servidor SMTP, usa sus datos:
 
 ```env
 SMTP_HOST=smtp.tu-servidor.com

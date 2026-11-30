@@ -279,6 +279,8 @@ router.post('/:id/timbrar', asyncHandler(async (req, res) => {
 // POST /api/ventas/:id/enviar-correo - envía o reenvía PDF y XML al cliente
 router.post('/:id/enviar-correo', asyncHandler(async (req, res) => {
   const id = v.id(req.params.id, 'La venta');
+  // Correo destino opcional (p. ej. el del profesor); si no se envía, se usa el del cliente
+  const destinatario = v.email((req.body || {}).correo, { required: false });
   const [[comp]] = await pool.query('SELECT * FROM Comprobantes_Fiscales WHERE venta_id = ?', [id]);
   if (!comp) throw notFound('Esta venta aún no ha sido timbrada.');
 
@@ -298,7 +300,7 @@ router.post('/:id/enviar-correo', asyncHandler(async (req, res) => {
     certificado: await certificadoDelComprobante(comp, cert),
     comprobante: comp
   });
-  const envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comp, pdfBuffer });
+  const envio = await enviarCfdiPorCorreo({ venta, cliente, comprobante: comp, pdfBuffer, destinatario });
 
   await pool.query(
     `UPDATE Comprobantes_Fiscales

@@ -409,6 +409,18 @@ describe('CFDI', () => {
     assert.equal(String.fromCharCode(...bytes.slice(0, 4)), '%PDF');
   });
 
+  test('reenviar la factura a otro correo (p. ej. el del profesor)', async () => {
+    const r = await call('POST', `/ventas/${ventaCliente.id_venta}/enviar-correo`, { token: cajero, body: { correo: 'profe@escuela.edu.mx' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.correo_enviado_a, 'profe@escuela.edu.mx');
+    if (process.env.MAILPIT_API) {
+      const buzon = await (await fetch(`${process.env.MAILPIT_API}/search?query=${encodeURIComponent('to:profe@escuela.edu.mx')}`)).json();
+      assert.ok(buzon.messages.some((m) => m.Attachments === 2), 'no llegó al correo indicado con PDF y XML');
+    }
+    const malo = await call('POST', `/ventas/${ventaCliente.id_venta}/enviar-correo`, { token: cajero, body: { correo: 'no-es-correo' } });
+    assert.equal(malo.status, 400);
+  });
+
   test('timbrar dos veces devuelve el mismo UUID', async () => {
     const a = await call('POST', `/ventas/${ventaCliente.id_venta}/timbrar`, { token: cajero });
     const b = await call('POST', `/ventas/${ventaCliente.id_venta}/timbrar`, { token: cajero });
