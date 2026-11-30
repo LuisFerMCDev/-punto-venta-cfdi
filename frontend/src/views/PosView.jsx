@@ -270,7 +270,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
               <EmptyState
                 icon={PackageSearch}
                 title="Sin resultados"
-                text={search ? `Ningún producto activo coincide con "${search}". Revisa la clave o búscalo por nombre.` : 'No hay productos activos en esta categoría.'}
+                text={search ? `Ningún producto activo coincide con "${search.length > 40 ? `${search.slice(0, 40)}…` : search}". Revisa la clave o búscalo por nombre.` : 'No hay productos activos en esta categoría.'}
               />
             </div>
           ) : (

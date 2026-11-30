@@ -978,6 +978,11 @@ th.right {
   margin-bottom: 0.25rem;
 }
 
+.empty p,
+.empty h4 {
+  overflow-wrap: anywhere; /* una búsqueda larguísima sin espacios no debe salirse */
+}
+
 .empty p {
   max-width: 44ch;
   margin: 0 auto;
