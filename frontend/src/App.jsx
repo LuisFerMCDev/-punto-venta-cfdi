@@ -116,6 +116,11 @@ export default function App() {
   const logout = useCallback(() => {
     localStorage.removeItem('pos_token');
     localStorage.removeItem('pos_user');
+    try {
+      sessionStorage.removeItem('pos_ticket');
+    } catch {
+      /* sin almacenamiento */
+    }
     setUser(null);
     setData(EMPTY_DATA);
   }, []);

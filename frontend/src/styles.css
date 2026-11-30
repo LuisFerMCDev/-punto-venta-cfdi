@@ -1512,11 +1512,16 @@ th.right {
   width: min(100%, 360px);
 }
 
+/* El sello va en su propio renglón, debajo del total: nunca tapa texto */
+.stamp-row {
+  display: flex;
+  justify-content: center;
+  padding: 0.7rem 0 0.3rem;
+}
+
 .stamp {
-  position: absolute;
-  right: 1rem;
-  top: 4.2rem;
-  transform: rotate(-11deg);
+  position: relative;
+  transform: rotate(-6deg);
   border: 3px solid currentColor;
   border-radius: var(--r);
   padding: 0.15rem 0.6rem;
@@ -1542,7 +1547,7 @@ th.right {
 @keyframes stamp {
   from {
     opacity: 0;
-    transform: rotate(-11deg) scale(1.6);
+    transform: rotate(-6deg) scale(1.6);
   }
 }
 

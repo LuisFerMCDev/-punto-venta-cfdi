@@ -4,7 +4,8 @@ import { apiRequest } from '../api';
 import { fmtDate, fmtMoney } from '../lib/format';
 import { EmptyState, PageHeader, Spinner, Stat } from '../components/ui';
 
-const ymd = (d) => d.toLocaleDateString('en-CA'); // AAAA-MM-DD en hora local
+// AAAA-MM-DD en la zona horaria de la sucursal (no la del navegador), igual que el servidor
+const ymd = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
 function rango(preset) {
   const hoy = new Date();
   const d = new Date(hoy);

@@ -9,7 +9,7 @@ const router = express.Router();
 
 // Límite de intentos fallidos por usuario + IP (en memoria)
 const MAX_INTENTOS = 5;
-const BLOQUEO_MS = 15 * 60 * 1000;
+const BLOQUEO_MS = 5 * 60 * 1000;
 const intentos = new Map();
 
 function checarBloqueo(key) {

@@ -146,6 +146,9 @@ router.post('/:id/entradas', soloAdmin, asyncHandler(async (req, res) => {
       'INSERT INTO Entradas_Inventario (producto_id, proveedor_id, empleado_id, cantidad, costo_unitario, nota) VALUES (?, ?, ?, ?, ?, ?)',
       [id, proveedorId, req.user.id_empleado, cantidad, costo, nota]
     );
+    if (Number(prod.stock) + cantidad > 99999999) {
+      throw badRequest(`La existencia de "${prod.nombre}" no puede superar 99,999,999 unidades.`);
+    }
     await conn.query('UPDATE Productos SET stock = stock + ? WHERE id_producto = ?', [cantidad, id]);
 
     // Si viene proveedor y costo, se actualiza su precio de compra

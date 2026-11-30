@@ -11,7 +11,43 @@ const LOW_STOCK = 5;
 export default function PosView({ productos, clientes, formasPago, metodosPago, categorias, notify, reload, user }) {
   const [search, setSearch] = useState('');
   const [categoria, setCategoria] = useState('all');
-  const [cart, setCart] = useState([]);
+  // El ticket sobrevive a una recarga de la página (F5) dentro de la misma pestaña
+  const [cart, setCart] = useState(() => {
+    try {
+      const guardado = JSON.parse(sessionStorage.getItem('pos_ticket') || '[]');
+      return Array.isArray(guardado) ? guardado : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('pos_ticket', JSON.stringify(cart));
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }, [cart]);
+
+  // Cuando se recargan los productos (otra pestaña cambió precio, existencia o estatus),
+  // el ticket se actualiza con los datos vigentes en lugar de cobrar con datos viejos.
+  useEffect(() => {
+    setCart((prev) => {
+      if (!prev.length) return prev;
+      const quitados = [];
+      const next = prev
+        .map((i) => {
+          const p = productos.find((x) => x.id_producto === i.id_producto);
+          if (!p || p.estatus !== 'ACTIVO' || Number(p.stock) <= 0) {
+            quitados.push(i.nombre);
+            return null;
+          }
+          return { ...p, cantidad: Math.min(i.cantidad, Number(p.stock)) };
+        })
+        .filter(Boolean);
+      if (quitados.length) notify('info', `Se quitó del ticket por no estar disponible: ${quitados.join(', ')}.`);
+      return next;
+    });
+  }, [productos]); // eslint-disable-line react-hooks/exhaustive-deps
   const [cliente, setCliente] = useState('');
   const [forma, setForma] = useState('');
   const [metodo, setMetodo] = useState('');
@@ -29,7 +65,13 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
 
   // Valores por defecto al cargar catálogos
   useEffect(() => {
-    if (!cliente && clientes.length) setCliente(String(clientes[0].id_cliente));
+    // Cliente por defecto: Público en general (o el primer cliente activo).
+    // Si el cliente elegido se desactiva, se cambia a uno válido.
+    const activos = clientes.filter((c) => c.estatus === 'ACTIVO');
+    if (!activos.some((c) => String(c.id_cliente) === cliente)) {
+      const porDefecto = activos.find((c) => c.rfc === 'XAXX010101000') || activos[0];
+      setCliente(porDefecto ? String(porDefecto.id_cliente) : '');
+    }
   }, [clientes, cliente]);
   useEffect(() => {
     if (!forma && formasPago.length) setForma(String(formasPago[0].id_forma_pago));
@@ -157,7 +199,14 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
       setRecibido('');
       reload();
     } catch (err) {
-      notify('error', err.message);
+      // Si cambió un precio, la existencia o un producto se desactivó, se recargan los datos
+      // y el ticket se actualiza solo para que el cajero vea el total correcto.
+      if (/no coincide con el total|Stock insuficiente|inactivo|no existe/i.test(err.message)) {
+        await reload();
+        notify('error', `${err.message} El ticket se actualizó con los datos vigentes; revisa el total y cobra de nuevo.`);
+      } else {
+        notify('error', err.message);
+      }
     } finally {
       setSubmitting(null);
     }
@@ -386,7 +435,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
               <button
                 className="btn btn-primary btn-lg"
                 onClick={() => checkout(false)}
-                disabled={!cart.length || !!submitting || faltaEfectivo}
+                disabled={!cart.length || !cliente || !!submitting || faltaEfectivo}
               >
                 {submitting === 'cobrar' ? <Spinner size={18} /> : <CheckCircle2 size={18} />}
                 Cobrar {cart.length > 0 && fmtMoney(total)}
@@ -394,7 +443,7 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
               <button
                 className="btn btn-secondary btn-lg"
                 onClick={() => checkout(true)}
-                disabled={!cart.length || !!submitting || faltaEfectivo}
+                disabled={!cart.length || !cliente || !!submitting || faltaEfectivo}
                 title="Cobrar y generar la factura (CFDI)"
               >
                 {submitting === 'timbrar' ? <Spinner size={18} /> : <FileCode2 size={18} />}
@@ -441,10 +490,6 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
           <div className="receipt-wrap">
             <div className="printer">
               <div className="paper">
-                <div className="stamp" aria-label={receipt.uuid ? 'Pagado y facturado' : 'Pagado'}>
-                  PAGADO
-                  {receipt.uuid && <small>CFDI TIMBRADO</small>}
-                </div>
                 <div className="paper-head">
                   <strong>CAJA CFDI</strong>
                   <span className="paper-faint">{fechaTicket.format(receipt.fecha)}</span>
@@ -465,6 +510,12 @@ export default function PosView({ productos, clientes, formasPago, metodosPago, 
                 <div className="paper-row"><span>Subtotal</span><span>{fmtMoney(receipt.subtotal)}</span></div>
                 <div className="paper-row"><span>IVA</span><span>{fmtMoney(receipt.iva)}</span></div>
                 <div className="paper-row paper-total"><span>Total</span><span>{fmtMoney(receipt.total)}</span></div>
+                <div className="stamp-row">
+                  <div className="stamp" aria-label={receipt.uuid ? 'Pagado y facturado' : 'Pagado'}>
+                    PAGADO
+                    {receipt.uuid && <small>CFDI TIMBRADO</small>}
+                  </div>
+                </div>
                 <hr className="paper-rule" />
                 <div className="paper-row"><span>{receipt.forma}</span><span>{receipt.metodo_pago}</span></div>
                 {receipt.recibido !== null && (

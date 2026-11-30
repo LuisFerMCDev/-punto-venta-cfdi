@@ -5,7 +5,7 @@ const ESTATUS = ['ACTIVO', 'INACTIVO'];
 // "El nombre" -> "el nombre" para usarlo a mitad de frase
 const minus = (campo) => campo.charAt(0).toLowerCase() + campo.slice(1);
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/;
 
 function id(value, campo) {
   const n = Number(value);
@@ -66,6 +66,7 @@ function telefono(value, { required = false } = {}) {
 function codigoPostal(value) {
   const s = text(value, 'El código postal', { max: 5 });
   if (!/^\d{5}$/.test(s)) throw badRequest(`El código postal debe tener exactamente 5 dígitos (se recibió "${s}").`);
+  if (Number(s) < 1000) throw badRequest(`El código postal "${s}" no existe (los códigos postales de México van del 01000 al 99999).`);
   return s;
 }
 

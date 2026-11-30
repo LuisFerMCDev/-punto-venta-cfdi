@@ -39,7 +39,7 @@ docker compose up -d --build
 | Empleados y bitácora | — | ✅ |
 
 El rol y el estatus se verifican en **cada petición**: si un empleado se desactiva, pierde el acceso de inmediato.
-El inicio de sesión se bloquea 15 minutos tras 5 intentos fallidos.
+El inicio de sesión se bloquea 5 minutos tras 5 intentos fallidos (reiniciar el backend lo desbloquea: `docker restart pos_cfdi_backend`).
 
 ## Catálogos SAT para validar (servidor)
 | Catálogo | Tabla | Uso |

@@ -2,7 +2,7 @@
 const PDFDocument = require('pdfkit');
 const { config, fechaLocalISO } = require('../config');
 
-const money = (n) => `$${Number(n || 0).toFixed(2)}`;
+const money = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function generarPdfCFDI({ venta, cliente, detalles, formasPago, certificado, comprobante }) {
   return new Promise((resolve, reject) => {
@@ -112,8 +112,8 @@ function generarPdfCFDI({ venta, cliente, detalles, formasPago, certificado, com
     doc.text(money(venta.iva), 500, y, { width: 66, align: 'right' });
     y += 16;
     doc.font('Helvetica-Bold').fontSize(11);
-    doc.text('Total:', 400, y, { width: 96, align: 'right' });
-    doc.text(`${money(venta.total)} MXN`, 494, y, { width: 72, align: 'right' });
+    doc.text('Total:', 340, y, { width: 120, align: 'right' });
+    doc.text(`${money(venta.total)} MXN`, 462, y, { width: 104, align: 'right' });
 
     y += 28;
     if (y > 640) {

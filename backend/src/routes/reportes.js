@@ -12,8 +12,14 @@ const LOCAL = `CONVERT_TZ(v.fecha_hora, '+00:00', '${config.utcOffset}')`;
 
 function fechaParam(value, campo) {
   if (value === undefined || value === '') return fechaLocalISO().slice(0, 10);
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw badRequest(`${campo} debe tener el formato AAAA-MM-DD.`);
+  }
+  // Fecha real (JavaScript acepta "2026-02-30" pero MySQL no): se reconstruye y se compara
+  const [y, m, d] = value.split('-').map(Number);
+  const f = new Date(Date.UTC(y, m - 1, d));
+  if (y < 2000 || y > 2100 || f.getUTCFullYear() !== y || f.getUTCMonth() !== m - 1 || f.getUTCDate() !== d) {
+    throw badRequest(`${campo} (${value}) no es una fecha válida.`);
   }
   return value;
 }
