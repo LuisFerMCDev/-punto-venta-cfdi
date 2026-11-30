@@ -25,7 +25,7 @@ export default function RfcField({ value, onChange, label = 'RFC', className = '
         className={`input mono ${(a && !a.valido && !escribiendo) || extraError ? 'invalid' : ''}`}
         value={value}
         maxLength={15}
-        autoComplete="off"
+        autoComplete="cajacfdi-sin-autocompletar"
         spellCheck={false}
         onChange={(e) => onChange(limpiarRFC(e.target.value))}
         aria-describedby="rfc-help"

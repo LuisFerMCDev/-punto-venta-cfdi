@@ -279,6 +279,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
               <input
                 className="input mono"
                 inputMode="numeric"
+                autoComplete="cajacfdi-sin-autocompletar"
                 maxLength={5}
                 pattern="[0-9]{5}"
                 title="5 dígitos"
@@ -309,6 +310,7 @@ export default function ClientesView({ clientes, regimenes, usosCfdi, notify, re
                 <input
                   className="input"
                   type="email"
+                  autoComplete="cajacfdi-sin-autocompletar"
                   value={form.email}
                   onChange={set('email')}
                   required={Boolean(tipo)}

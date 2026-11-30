@@ -200,6 +200,7 @@ export default function ProveedoresView({ proveedores, productos, notify, reload
               <input
                 className="input mono"
                 type="tel"
+                autoComplete="cajacfdi-sin-autocompletar"
                 inputMode="numeric"
                 maxLength={10}
                 minLength={10}

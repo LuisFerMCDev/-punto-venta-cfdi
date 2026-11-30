@@ -27,7 +27,8 @@ export function Field({ label, hint, hintTone, children, className = '' }) {
 
 // Campo de texto para nombres: avisa al navegador (en español) si hay números,
 // caracteres especiales o más de un espacio entre palabras.
-export function NameInput({ campo, tipo = 'estricto', onChange, onBlur, ...props }) {
+// autoComplete con un valor que el navegador no reconoce: así no rellena nombres guardados
+export function NameInput({ campo, tipo = 'estricto', onChange, onBlur, autoComplete = 'cajacfdi-sin-autocompletar', ...props }) {
   const revisar = (el) => {
     const mensaje = tipo === 'producto' ? errorNombreProducto(el.value, campo) : errorNombreEstricto(el.value, campo);
     fijarErrorPropio(el, mensaje);
@@ -36,6 +37,7 @@ export function NameInput({ campo, tipo = 'estricto', onChange, onBlur, ...props
   return (
     <input
       className="input"
+      autoComplete={autoComplete}
       {...props}
       onChange={(e) => {
         revisar(e.currentTarget);
@@ -194,7 +196,13 @@ export function Toasts({ toasts, onDismiss }) {
 export function FormModal({ open, title, subtitle, onClose, onSubmit, submitting, submitLabel, children, size }) {
   return (
     <Modal open={open} title={title} subtitle={subtitle} onClose={onClose} size={size}>
-      <form onSubmit={onSubmit} onInvalidCapture={onInvalidEspanol} onInputCapture={onInputLimpiarValidez} onChangeCapture={onInputLimpiarValidez}>
+      <form
+        onSubmit={onSubmit}
+        onInvalidCapture={onInvalidEspanol}
+        onInputCapture={onInputLimpiarValidez}
+        onChangeCapture={onInputLimpiarValidez}
+        autoComplete="off"
+      >
         <div className="form-grid">{children}</div>
         <div className="modal-foot" style={{ margin: '1.25rem -1.25rem -1.25rem' }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
