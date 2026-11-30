@@ -1,0 +1,61 @@
+CAJA CFDI - CÓMO CORRERLO EN WINDOWS SIN DOCKER
+===============================================
+
+Necesitas tener instalado:
+  - MySQL 8 (MySQL Installer / MySQL Workbench) o XAMPP
+  - Node.js 20 o más nuevo  (https://nodejs.org  -> versión LTS)
+
+IMPORTANTE si ya tenías una versión anterior del proyecto:
+  usa SIEMPRE la carpeta nueva y vuelve a crear la base de datos (paso 1),
+  porque la estructura de la base cambió.
+
+
+1) CREAR LA BASE DE DATOS  (borra la base anterior "punto_venta_cfdi")
+
+   Opción A (más fácil): doble clic en  scripts\windows\crear-base-de-datos.bat
+     - Te pide tu usuario de MySQL (Enter = root) y tu contraseña.
+     - Si dice que "mysql" no se reconoce, usa la opción B.
+
+   Opción B (MySQL Workbench):
+     1. Abre MySQL Workbench y conéctate.
+     2. Ejecuta:   DROP DATABASE IF EXISTS punto_venta_cfdi;
+     3. Menú File > Open SQL Script... > elige  database\init.sql
+     4. Ejecútalo completo con el rayo (Execute).
+
+
+2) CONFIGURAR EL BACKEND (una sola vez)
+   - En la carpeta  backend  copia el archivo  .env.ejemplo-sin-docker
+     y renombra la copia a  .env
+   - Ábrelo con el Bloc de notas y cambia  DB_PASSWORD=  por tu contraseña de MySQL
+     (y DB_USER si no usas root).
+
+
+3) BUZÓN DE CORREO DE PRUEBA (para demostrar el envío del PDF y XML)
+   - Descarga Mailpit para Windows: https://github.com/axllent/mailpit/releases
+     (archivo  mailpit-windows-amd64.zip), descomprímelo y abre  mailpit.exe
+   - Déjalo abierto. Los correos que envíe el sistema se ven en  http://localhost:8025
+   - Si no abres Mailpit, el sistema funciona igual, pero al facturar dirá
+     "Correo no enviado".
+
+
+4) ARRANCAR EL SISTEMA
+   - Doble clic en  scripts\windows\iniciar.bat
+   - Se abren dos ventanas negras (Backend y Frontend). La primera vez tardan
+     porque instalan lo necesario (necesita internet). NO las cierres.
+   - Se abre solo  http://localhost:5173
+
+   Usuarios de prueba:
+     Administrador:  admin    / admin123
+     Cajero:         cajero1  / cajero123
+
+   Para apagarlo: cierra las dos ventanas negras.
+
+
+SI ALGO FALLA
+   - "Cannot find module ...": en la ventana del backend escribe  npm install
+     y luego  npm start
+   - "Access denied for user": la contraseña de MySQL en  backend\.env  está mal.
+   - "Unknown database" o errores de columnas: repite el paso 1.
+   - La página dice "Error interno" o no carga datos: revisa la ventana del Backend;
+     debe decir "Backend POS-CFDI escuchando en http://0.0.0.0:4000".
+   - El teclado numérico no escribe: activa  Bloq Num  (tecla "bloq num").

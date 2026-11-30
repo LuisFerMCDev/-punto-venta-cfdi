@@ -17,7 +17,9 @@ const config = {
     secure: process.env.SMTP_SECURE === 'true' || Number(process.env.SMTP_PORT) === 465,
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@cajacfdi.local'
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@cajacfdi.local',
+    // Buzón de prueba (Mailpit): permite mostrar el botón "Ver correo enviado"
+    buzonPrueba: process.env.SMTP_HOST === 'mail' || process.env.SMTP_BUZON_PRUEBA === 'true'
   }
 };
 
