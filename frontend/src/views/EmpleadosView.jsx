@@ -23,10 +23,10 @@ export default function EmpleadosView({ empleados, user, notify, reload }) {
     try {
       if (editId) {
         await apiRequest(`/empleados/${editId}`, { method: 'PUT', body: JSON.stringify(form) });
-        notify('success', `Empleado ${form.usuario} actualizado.`);
+        notify('success', `Empleado ${form.usuario.trim().toLowerCase()} actualizado.`);
       } else {
         await apiRequest('/empleados', { method: 'POST', body: JSON.stringify(form) });
-        notify('success', `Empleado ${form.usuario} registrado.`);
+        notify('success', `Empleado ${form.usuario.trim().toLowerCase()} registrado.`);
       }
       setForm(null);
       await reload();
@@ -147,12 +147,26 @@ export default function EmpleadosView({ empleados, user, notify, reload }) {
             <Field label="Nombre completo" className="span-2" hint="Sin números ni caracteres especiales.">
               <NameInput campo="El nombre del empleado" maxLength={150} value={form.nombre} onChange={set('nombre')} required />
             </Field>
-            <Field label="Usuario" hint="3 a 50 caracteres, sin espacios">
+            <Field
+              label="Usuario"
+              hint={
+                form.usuario && form.usuario !== form.usuario.toLowerCase()
+                  ? `Se guardará como: ${form.usuario.trim().toLowerCase()} (el usuario no distingue mayúsculas)`
+                  : '3 a 50 caracteres: letras, números, punto, guion o guion bajo. No distingue mayúsculas.'
+              }
+              hintTone={form.usuario && form.usuario !== form.usuario.toLowerCase() ? 'warn' : ''}
+            >
               <input
                 className="input mono"
                 autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                minLength={3}
+                maxLength={50}
+                pattern="[A-Za-z0-9._\-]{3,50}"
+                data-msg="El usuario solo puede tener letras sin acento, números, punto, guion o guion bajo, sin espacios."
                 value={form.usuario}
-                onChange={(e) => setForm({ ...form, usuario: e.target.value.toLowerCase().replace(/\s/g, '') })}
+                onChange={set('usuario')}
                 required
               />
             </Field>
